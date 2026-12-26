@@ -2,6 +2,7 @@ import { buildSource, evaluateJudgeOutput, type JudgeRunResult } from '../_share
 import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { WeeklySubmitSchema } from '../_shared/validation.ts';
 
 type SupportedLang = 'JAVA' | 'CPP' | 'PYTHON';
 
@@ -19,26 +20,31 @@ async function runWandbox(source: string, lang: SupportedLang): Promise<JudgeRun
           .replace(/\bpublic\s+class\s+Codec\b/g, 'class Codec')
           .replace(/\bpublic\s+class\s+Solution\b/g, 'class Solution')
       : source;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
   try {
     const res = await fetch('https://wandbox.org/api/compile.json', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ compiler: WANDBOX_COMPILERS[lang], code }),
+      signal: controller.signal,
     });
     if (!res.ok) return { stdout: '', stderr: '', timedOut: false, compileFailed: false, internalError: true };
     const data = await res.json();
     if (data.compiler_error) {
-      return { stdout: '', stderr: String(data.compiler_error), timedOut: false, compileFailed: true };
+      return { stdout: '', stderr: String(data.compiler_error).slice(0, 16_000), timedOut: false, compileFailed: true };
     }
     const sig = String(data.signal ?? '');
     return {
-      stdout: String(data.program_output ?? ''),
-      stderr: String(data.program_error ?? ''),
+      stdout: String(data.program_output ?? '').slice(0, 64_000),
+      stderr: String(data.program_error ?? '').slice(0, 16_000),
       timedOut: sig === 'SIGKILL' || sig === 'SIGXCPU',
       compileFailed: false,
     };
   } catch {
     return { stdout: '', stderr: '', timedOut: false, compileFailed: false, internalError: true };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -192,19 +198,12 @@ Deno.serve(async (req) => {
 
     if (req.method === 'POST' && sub === 'submit' && prev) {
       const slug = prev;
-      const body = await req.json().catch(() => null);
-      if (!body || typeof body !== 'object') {
-        return fail('VALIDATION_ERROR', 'Invalid JSON body', requestId, 400);
+      const rawBody = await req.json().catch(() => null);
+      const parsed = WeeklySubmitSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid submission payload', requestId, 400, req);
       }
-
-      const { language, answer } = body as Record<string, unknown>;
-      if (
-        (language !== 'JAVA' && language !== 'CPP' && language !== 'PYTHON') ||
-        typeof answer !== 'string' ||
-        answer.length > 12000
-      ) {
-        return fail('VALIDATION_ERROR', 'Invalid submission payload', requestId, 400);
-      }
+      const { language, answer } = parsed.data;
 
       const { data: challenge } = await supabase
         .from('weekly_challenges')

@@ -201,15 +201,27 @@ export function MatchPage() {
     pendingReqIdRef.current = null;
   }, [snapshot?.matchId, snapshot?.roundNumber, snapshot?.question?.id, editorLang, activeCodeBlock]);
 
+  const draftTimerRef = useRef<number | null>(null);
+
   const handleCodeChange = (val: string) => {
     setCodeDraft(val);
-    if (snapshot) {
-      window.sessionStorage.setItem(
-        draftStorageKey(snapshot.matchId, snapshot.roundNumber, editorLang),
-        val
-      );
+    if (!snapshot) return;
+    const key = draftStorageKey(snapshot.matchId, snapshot.roundNumber, editorLang);
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
     }
+    draftTimerRef.current = window.setTimeout(() => {
+      window.sessionStorage.setItem(key, val);
+    }, 400);
   };
+
+  useEffect(() => {
+    return () => {
+      if (draftTimerRef.current !== null) {
+        window.clearTimeout(draftTimerRef.current);
+      }
+    };
+  }, []);
 
   const roundMeta = useMemo(
     () =>

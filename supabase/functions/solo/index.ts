@@ -2,6 +2,18 @@ import { buildSource, evaluateJudgeOutput, type JudgeRunResult } from '../_share
 import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { SoloSubmitSchema } from '../_shared/validation.ts';
+
+function secureShuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  const rand = new Uint32Array(1);
+  for (let i = arr.length - 1; i > 0; i--) {
+    crypto.getRandomValues(rand);
+    const j = rand[0]! % (i + 1);
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
 
 type SupportedLang = 'JAVA' | 'CPP' | 'PYTHON';
 
@@ -19,26 +31,31 @@ const SOLO_XP_BY_TYPE: Record<string, number> = {
 
 async function runWandbox(source: string, lang: SupportedLang): Promise<JudgeRunResult> {
   const code = lang === 'JAVA' ? source.replace(/\bpublic\s+class\s+Main\b/, 'class Main') : source;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
   try {
     const res = await fetch('https://wandbox.org/api/compile.json', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ compiler: WANDBOX_COMPILERS[lang], code }),
+      signal: controller.signal,
     });
     if (!res.ok) return { stdout: '', stderr: '', timedOut: false, compileFailed: false, internalError: true };
     const data = await res.json();
     if (data.compiler_error) {
-      return { stdout: '', stderr: String(data.compiler_error), timedOut: false, compileFailed: true };
+      return { stdout: '', stderr: String(data.compiler_error).slice(0, 16_000), timedOut: false, compileFailed: true };
     }
     const sig = String(data.signal ?? '');
     return {
-      stdout: String(data.program_output ?? ''),
-      stderr: String(data.program_error ?? ''),
+      stdout: String(data.program_output ?? '').slice(0, 64_000),
+      stderr: String(data.program_error ?? '').slice(0, 16_000),
       timedOut: sig === 'SIGKILL' || sig === 'SIGXCPU',
       compileFailed: false,
     };
   } catch {
     return { stdout: '', stderr: '', timedOut: false, compileFailed: false, internalError: true };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -113,8 +130,8 @@ Deno.serve(async (req) => {
         return fail('INTERNAL_ERROR', 'No published questions available', requestId, 500);
       }
 
-      // Shuffle and pick 5 questions
-      const shuffled = [...allQs].sort(() => Math.random() - 0.5).slice(0, 5);
+      // Cryptographically shuffle and pick 5 questions
+      const shuffled = secureShuffle(allQs).slice(0, 5);
       const questionIds = shuffled.map((q) => q.id);
 
       const { data: session, error } = await supabase
@@ -138,19 +155,21 @@ Deno.serve(async (req) => {
 
     if (req.method === 'POST' && sub === 'submit' && prev) {
       const sessionId = prev;
-      const body = await req.json().catch(() => null);
-      if (!body || typeof body !== 'object') {
-        return fail('VALIDATION_ERROR', 'Invalid JSON body', requestId, 400);
+      const rawBody = await req.json().catch(() => null);
+      const parsed = SoloSubmitSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid submission payload', requestId, 400, req);
       }
+      const { language, answer, clientRequestId } = parsed.data;
 
-      const { language, answer, clientRequestId } = body as Record<string, unknown>;
-      if (
-        (language !== 'JAVA' && language !== 'CPP' && language !== 'PYTHON') ||
-        typeof answer !== 'string' ||
-        answer.length > 8000 ||
-        typeof clientRequestId !== 'string'
-      ) {
-        return fail('VALIDATION_ERROR', 'Invalid submission payload', requestId, 400);
+      const oneMinAgo = new Date(Date.now() - 60_000).toISOString();
+      const { count: recentCount } = await supabase
+        .from('submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .gte('received_at', oneMinAgo);
+      if ((recentCount ?? 0) >= 20) {
+        return fail('RATE_LIMITED', 'Too many submissions. Please wait a moment.', requestId, 429, req);
       }
 
       const { data: session } = await supabase

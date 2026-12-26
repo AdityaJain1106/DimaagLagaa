@@ -3,6 +3,7 @@ import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.
 import { broadcastEvent } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { CreateRoomSchema, ReadyRoomSchema, RoomCodeBodySchema } from '../_shared/validation.ts';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -76,9 +77,12 @@ Deno.serve(async (req) => {
     const prev = parts[parts.length - 2];
 
     if (req.method === 'POST' && sub === 'rooms') {
-      const body = await req.json().catch(() => ({}));
-      const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 40) : 'Battle Room';
-      const maxPlayers = Number.isInteger(body.maxPlayers) && body.maxPlayers >= 2 && body.maxPlayers <= 8 ? body.maxPlayers : 8;
+      const rawBody = await req.json().catch(() => ({}));
+      const parsed = CreateRoomSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid room payload', requestId, 400, req);
+      }
+      const { name, maxPlayers } = parsed.data;
       const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
 
       let room = null;
@@ -120,11 +124,12 @@ Deno.serve(async (req) => {
     }
 
     if (req.method === 'POST' && sub === 'join') {
-      const body = await req.json().catch(() => ({}));
-      const code = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
-      if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(code)) {
-        return fail('VALIDATION_ERROR', 'Invalid room code format', requestId, 400);
+      const rawBody = await req.json().catch(() => null);
+      const parsed = RoomCodeBodySchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', 'Invalid room code format', requestId, 400, req);
       }
+      const code = parsed.data.roomCode;
 
       const { data: room } = await supabase
         .from('rooms')
@@ -163,9 +168,12 @@ Deno.serve(async (req) => {
     }
 
     if (req.method === 'POST' && sub === 'ready') {
-      const body = await req.json().catch(() => ({}));
-      const code = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
-      const ready = Boolean(body.ready);
+      const rawBody = await req.json().catch(() => null);
+      const parsed = ReadyRoomSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', 'Invalid ready payload', requestId, 400, req);
+      }
+      const { roomCode: code, ready } = parsed.data;
 
       const { data: room } = await supabase
         .from('rooms')

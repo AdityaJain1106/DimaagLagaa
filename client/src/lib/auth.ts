@@ -1,7 +1,9 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
-  getAuth,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
   GoogleAuthProvider,
+  initializeAuth,
   onIdTokenChanged,
   signInWithPopup,
   signOut,
@@ -22,7 +24,11 @@ const app = isFirebaseConfigured
   ? getApps()[0] ?? initializeApp(firebaseConfig)
   : null;
 
-export const firebaseAuth = app ? getAuth(app) : null;
+// Use initializeAuth without eagerly loading the gapi/apis.google.com iframe on every page load.
+// browserPopupRedirectResolver is passed lazily only when signInWithPopup is invoked.
+export const firebaseAuth = app
+  ? initializeAuth(app, { persistence: browserLocalPersistence })
+  : null;
 
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({
@@ -33,7 +39,7 @@ export async function signInWithGoogle(): Promise<User> {
   if (!firebaseAuth) {
     throw new Error('Firebase is not configured. Check VITE_FIREBASE_* environment variables.');
   }
-  const cred = await signInWithPopup(firebaseAuth, provider);
+  const cred = await signInWithPopup(firebaseAuth, provider, browserPopupRedirectResolver);
   return cred.user;
 }
 

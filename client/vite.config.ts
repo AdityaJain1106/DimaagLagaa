@@ -11,6 +11,18 @@ export default defineConfig({
       '@shared': path.resolve(__dirname, '../shared'),
     },
   },
+  build: {
+    target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth'],
+          'vendor-query': ['@tanstack/react-query', 'zustand', 'zod'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
   },

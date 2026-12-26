@@ -7,6 +7,7 @@ import {
 import { broadcastEvent } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { RoomCodeBodySchema } from '../_shared/validation.ts';
 
 Deno.serve(async (req) => {
   const opt = handleOptions(req);
@@ -22,8 +23,12 @@ Deno.serve(async (req) => {
     const sub = parts[parts.length - 1];
 
     if (req.method === 'POST' && sub === 'start') {
-      const body = await req.json().catch(() => ({}));
-      const code = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
+      const rawBody = await req.json().catch(() => null);
+      const parsed = RoomCodeBodySchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', 'Invalid room code', requestId, 400, req);
+      }
+      const code = parsed.data.roomCode;
 
       const { data: room } = await supabase
         .from('rooms')

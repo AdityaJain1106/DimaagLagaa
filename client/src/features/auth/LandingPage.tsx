@@ -89,7 +89,7 @@ export function LandingPage() {
         <div className="absolute bottom-[12%] left-[25%] w-1 h-1 bg-ink" />
       </div>
 
-      <div className="max-w-[960px] mx-auto px-4 py-12 flex flex-col gap-12 relative z-10">
+      <main className="max-w-[960px] mx-auto px-4 py-12 flex flex-col gap-12 relative z-10">
         {/* Hero Card */}
         <section className="card p-6 sm:p-10 flex flex-col gap-6">
           <div className="h-1 w-full bg-line/40 flex">
@@ -255,7 +255,7 @@ export function LandingPage() {
             </div>
           </form>
         </section>
-      </div>
+      </main>
     </div>
   );
 }

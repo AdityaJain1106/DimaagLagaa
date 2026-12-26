@@ -1,7 +1,6 @@
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
-
-const CATEGORIES = new Set(['BUG', 'JUDGE', 'QUESTION', 'OTHER']);
+import { FeedbackSchema } from '../_shared/validation.ts';
 
 Deno.serve(async (req) => {
   const opt = handleOptions(req);
@@ -9,24 +8,35 @@ Deno.serve(async (req) => {
 
   const requestId = makeRequestId();
   if (req.method !== 'POST') {
-    return fail('METHOD_NOT_ALLOWED', 'Method not allowed', requestId, 405);
+    return fail('METHOD_NOT_ALLOWED', 'Method not allowed', requestId, 405, req);
   }
 
   try {
-    const body = await req.json().catch(() => null);
-    if (!body || typeof body !== 'object') {
-      return fail('VALIDATION_ERROR', 'Invalid JSON body', requestId, 400);
-    }
-
-    const contact = typeof body.contact === 'string' ? body.contact.trim().slice(0, 120) : '';
-    const category = typeof body.category === 'string' ? body.category.toUpperCase() : 'OTHER';
-    const message = typeof body.message === 'string' ? body.message.trim() : '';
-
-    if (!contact || !CATEGORIES.has(category) || message.length < 5 || message.length > 2000) {
-      return fail('VALIDATION_ERROR', 'Please provide your email/name and a message (5-2000 chars).', requestId, 400);
+    const rawBody = await req.json().catch(() => null);
+    const parsed = FeedbackSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return fail(
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message ?? 'Please provide your email/name and a valid message.',
+        requestId,
+        400,
+        req
+      );
     }
 
     const supabase = getSupabaseAdmin();
+    const { contact, category, message } = parsed.data;
+
+    // Basic spam guard: max 10 feedback reports per minute globally
+    const oneMinAgo = new Date(Date.now() - 60_000).toISOString();
+    const { count: recentCount } = await supabase
+      .from('feedback')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', oneMinAgo);
+    if ((recentCount ?? 0) >= 10) {
+      return fail('RATE_LIMITED', 'Too many reports right now. Please try again shortly.', requestId, 429, req);
+    }
+
     const { error } = await supabase.from('feedback').insert({
       contact,
       category,
@@ -34,11 +44,11 @@ Deno.serve(async (req) => {
     });
 
     if (error) {
-      return fail('INTERNAL_ERROR', error.message, requestId, 500);
+      return fail('INTERNAL_ERROR', error.message, requestId, 500, req);
     }
 
-    return ok({ submitted: true }, requestId, 201);
+    return ok({ submitted: true }, requestId, 201, req);
   } catch (err) {
-    return fail('INTERNAL_ERROR', err instanceof Error ? err.message : 'Unexpected error', requestId, 500);
+    return fail('INTERNAL_ERROR', err instanceof Error ? err.message : 'Unexpected error', requestId, 500, req);
   }
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { Language, PublicCodeBlock, Verdict, VisibleTestCase } from '@shared/contracts';
@@ -83,12 +83,27 @@ export function WeeklyChallengePage() {
     setError(null);
   }, [challenge?.slug, editorLang, activeBlock]);
 
+  const draftTimerRef = useRef<number | null>(null);
+
   const handleCodeChange = (val: string) => {
     setCodeDraft(val);
-    if (challenge) {
-      window.sessionStorage.setItem(`dimaag:weekly:${challenge.slug}:${editorLang}`, val);
+    if (!challenge) return;
+    const key = `dimaag:weekly:${challenge.slug}:${editorLang}`;
+    if (draftTimerRef.current !== null) {
+      window.clearTimeout(draftTimerRef.current);
     }
+    draftTimerRef.current = window.setTimeout(() => {
+      window.sessionStorage.setItem(key, val);
+    }, 400);
   };
+
+  useEffect(() => {
+    return () => {
+      if (draftTimerRef.current !== null) {
+        window.clearTimeout(draftTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async () => {
     if (!challenge || submitting) return;

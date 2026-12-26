@@ -2,6 +2,7 @@ import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.
 import { mintRealtimeToken } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { PatchMeSchema } from '../_shared/validation.ts';
 
 function getTier(xp: number): string {
   if (xp >= 5000) return 'Diamond';
@@ -43,33 +44,18 @@ Deno.serve(async (req) => {
     }
 
     if (req.method === 'PATCH') {
-      const body = await req.json().catch(() => null);
-      if (!body || typeof body !== 'object') {
-        return fail('VALIDATION_ERROR', 'Invalid JSON body', requestId, 400);
+      const rawBody = await req.json().catch(() => null);
+      const parsed = PatchMeSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid profile payload', requestId, 400, req);
       }
 
       const updates: Record<string, unknown> = {};
-      if (typeof body.username === 'string') {
-        const clean = body.username.trim().toLowerCase();
-        if (!/^[a-z0-9_]{3,20}$/.test(clean)) {
-          return fail(
-            'VALIDATION_ERROR',
-            'Username must be 3-20 lowercase letters, numbers, or underscores',
-            requestId,
-            400
-          );
-        }
-        updates.username = clean;
+      if (parsed.data.username !== undefined) {
+        updates.username = parsed.data.username;
       }
-      if (body.selectedLanguage !== undefined) {
-        if (
-          body.selectedLanguage !== 'JAVA' &&
-          body.selectedLanguage !== 'CPP' &&
-          body.selectedLanguage !== 'PYTHON'
-        ) {
-          return fail('VALIDATION_ERROR', 'Unsupported language', requestId, 400);
-        }
-        updates.selected_language = body.selectedLanguage;
+      if (parsed.data.selectedLanguage !== undefined) {
+        updates.selected_language = parsed.data.selectedLanguage;
       }
 
       if (Object.keys(updates).length === 0) {

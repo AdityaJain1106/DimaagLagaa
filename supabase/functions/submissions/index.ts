@@ -4,6 +4,7 @@ import { tryAdvanceMatch } from '../_shared/matchEngine.ts';
 import { broadcastEvent } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { CreateSubmissionSchema } from '../_shared/validation.ts';
 
 type SupportedLang = 'JAVA' | 'CPP' | 'PYTHON';
 
@@ -155,6 +156,8 @@ async function runWandbox(
   lang: SupportedLang
 ): Promise<JudgeRunResult> {
   const code = lang === 'JAVA' ? source.replace(/\bpublic\s+class\s+Main\b/, 'class Main') : source;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12_000);
   try {
     const res = await fetch('https://wandbox.org/api/compile.json', {
       method: 'POST',
@@ -163,6 +166,7 @@ async function runWandbox(
         compiler: WANDBOX_COMPILERS[lang],
         code,
       }),
+      signal: controller.signal,
     });
 
     if (!res.ok) {
@@ -170,7 +174,7 @@ async function runWandbox(
     }
 
     const data = await res.json();
-    const compilerError = String(data.compiler_error ?? '');
+    const compilerError = String(data.compiler_error ?? '').slice(0, 16_000);
     if (compilerError) {
       return {
         stdout: '',
@@ -181,17 +185,19 @@ async function runWandbox(
     }
 
     const signal = String(data.signal ?? '');
-    const progErr = String(data.program_error ?? '');
+    const progErr = String(data.program_error ?? '').slice(0, 16_000);
     const timedOut = signal === 'SIGKILL' || signal === 'SIGXCPU';
 
     return {
-      stdout: String(data.program_output ?? ''),
+      stdout: String(data.program_output ?? '').slice(0, 64_000),
       stderr: progErr,
       timedOut,
       compileFailed: false,
     };
   } catch {
     return { stdout: '', stderr: '', timedOut: false, compileFailed: false, internalError: true };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -290,22 +296,23 @@ Deno.serve(async (req) => {
   try {
     const supabase = getSupabaseAdmin();
     const user = await verifyFirebaseAndUpsertUser(req, supabase);
-    const body = await req.json().catch(() => null);
-
-    if (!body || typeof body !== 'object') {
-      return fail('VALIDATION_ERROR', 'Invalid JSON body', requestId, 400);
+    const rawBody = await req.json().catch(() => null);
+    const parsed = CreateSubmissionSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid submission payload', requestId, 400, req);
     }
+    const { matchId, roundNumber, language, answer, clientRequestId } = parsed.data;
 
-    const { matchId, roundNumber, language, answer, clientRequestId } = body as Record<string, unknown>;
-    if (
-      typeof matchId !== 'string' ||
-      !Number.isInteger(roundNumber) ||
-      (language !== 'JAVA' && language !== 'CPP' && language !== 'PYTHON') ||
-      typeof answer !== 'string' ||
-      answer.length > 8000 ||
-      typeof clientRequestId !== 'string'
-    ) {
-      return fail('VALIDATION_ERROR', 'Invalid submission payload', requestId, 400);
+    // Per-minute submission rate limit (max 20/min per user)
+    const oneMinAgo = new Date(Date.now() - 60_000).toISOString();
+    const { count: recentCount } = await supabase
+      .from('submissions')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .gte('received_at', oneMinAgo);
+
+    if ((recentCount ?? 0) >= 20) {
+      return fail('RATE_LIMITED', 'Too many submissions. Please wait a moment.', requestId, 429);
     }
 
     // Idempotency check

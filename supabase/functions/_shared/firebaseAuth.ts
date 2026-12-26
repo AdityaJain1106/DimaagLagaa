@@ -83,6 +83,15 @@ export async function verifyFirebaseAndUpsertUser(
     throw new AuthError('DOMAIN_NOT_ALLOWED', 'Email must be verified', 403);
   }
 
+  const allowedDomain = (Deno.env.get('ALLOWED_EMAIL_DOMAIN') ?? '').trim().toLowerCase();
+  if (allowedDomain && !email.endsWith(`@${allowedDomain}`)) {
+    throw new AuthError(
+      'DOMAIN_NOT_ALLOWED',
+      `Only @${allowedDomain} accounts are allowed`,
+      403
+    );
+  }
+
   const { data: existing, error: selectErr } = await supabase
     .from('users')
     .select('*')

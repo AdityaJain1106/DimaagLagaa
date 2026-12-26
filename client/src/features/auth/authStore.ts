@@ -17,16 +17,42 @@ interface AuthState {
   logout: () => Promise<void>;
 }
 
+const PROFILE_CACHE_KEY = 'dimaag:profile_cache';
+
+function readCachedProfile(): UserProfile | null {
+  try {
+    const raw = window.sessionStorage.getItem(PROFILE_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as UserProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedProfile(profile: UserProfile | null) {
+  try {
+    if (profile) {
+      window.sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+    } else {
+      window.sessionStorage.removeItem(PROFILE_CACHE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const initialCached = readCachedProfile();
+
 export const useAuthStore = create<AuthState>((set, get) => ({
-  loading: true,
-  firebaseSignedIn: false,
-  profile: null,
+  loading: initialCached === null,
+  firebaseSignedIn: initialCached !== null,
+  profile: initialCached,
   error: null,
   fixtureMode: false,
 
   init: () => {
     return subscribeAuthState(async (fbUser) => {
       if (!fbUser) {
+        writeCachedProfile(null);
         set({
           loading: false,
           firebaseSignedIn: false,
@@ -36,16 +62,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
 
-      set({ loading: true, firebaseSignedIn: true, error: null, fixtureMode: false });
+      if (!get().profile) {
+        set({ loading: true, firebaseSignedIn: true, error: null, fixtureMode: false });
+      }
       try {
         if (isBackendConfigured) {
           const data = await api.get<{ profile: UserProfile; realtimeToken: string | null }>('/me');
           setRealtimeToken(data.realtimeToken);
+          writeCachedProfile(data.profile);
           set({ loading: false, profile: data.profile, error: null });
         } else {
           set({ loading: false, profile: FIXTURE_USERS[0]!, error: null });
         }
       } catch (err) {
+        writeCachedProfile(null);
         set({
           loading: false,
           profile: null,
@@ -59,6 +89,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().fixtureMode || !isBackendConfigured) return;
     const data = await api.get<{ profile: UserProfile; realtimeToken: string | null }>('/me');
     setRealtimeToken(data.realtimeToken);
+    writeCachedProfile(data.profile);
     set({ profile: data.profile });
   },
 
@@ -69,6 +100,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     await signOutUser();
+    writeCachedProfile(null);
     set({ firebaseSignedIn: false, profile: null, fixtureMode: false, error: null });
   },
 }));
