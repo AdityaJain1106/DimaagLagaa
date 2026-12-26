@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "@fontsource/silkscreen";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --color-canvas: #1a0b2e;   /* page */
+  --color-surface: #0d0618;  /* cards, editor */
+  --color-raised: #231540;   /* hover, modals, selected */
+  --color-line: #7a5aa8;     /* borders */
+  --color-ink: #e8e0f0;      /* text */
+  --color-muted: #a090b8;    /* secondary text */
+
+  --color-action: #ffbe0b;   /* the one main button, always dark text */
+  --color-info: #4deeea;     /* you, links, focus, selected option */
+  --color-correct: #3ddc97;  /* accepted, ready, connected */
+  --color-wrong: #ff5c8a;    /* wrong, errors, last 10 seconds */
+
+  --font-display: "Silkscreen", monospace;
+  --font-mono: "JetBrains Mono Variable", monospace;
+  --radius-card: 4px;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  margin: 0;
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px dashed var(--color-info);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 20px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 2px;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: transform 120ms steps(3);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--color-raised);
+}
+
+.btn-main {
+  background: var(--color-action);
+  color: var(--color-surface);
+  border-color: transparent;
+  box-shadow: 0 4px 0 #a87800;
+}
+
+.btn-main:hover:not(:disabled) {
+  background: var(--color-action);
+}
+
+.btn-main:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@keyframes pulse-urgent {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.timer-urgent {
+  color: var(--color-wrong);
+  animation: pulse-urgent 1s steps(2) infinite;
+}
+
+@keyframes pixel-step {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+.pixel-loader span:nth-child(1) { animation: pixel-step 600ms steps(2) 0ms infinite; }
+.pixel-loader span:nth-child(2) { animation: pixel-step 600ms steps(2) 200ms infinite; }
+.pixel-loader span:nth-child(3) { animation: pixel-step 600ms steps(2) 400ms infinite; }

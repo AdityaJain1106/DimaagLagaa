@@ -1,0 +1,14 @@
+services:
+  piston:
+    image: ghcr.io/engineer-man/piston:latest
+    container_name: dimaaglagaa-piston
+    privileged: true
+    ports:
+      - "127.0.0.1:2000:2000"
+    environment:
+      - PISTON_RUN_TIMEOUT=10000
+      - PISTON_RUN_CPU_TIME=10000
+      - PISTON_COMPILE_TIMEOUT=10000
+    volumes:
+      - ./piston:/piston
+    restart: unless-stopped

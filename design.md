@@ -1,4 +1,4 @@
-# CodeArena design guide
+# DimaagLagaa design guide
 
 Retro arcade meets code editor. Inspired by the look of jules.google, rebuilt for a live game: our own colour roles, our own logo and avatars, and rules for the screens a marketing page never needs.
 
@@ -125,7 +125,7 @@ Silkscreen is for a few words at a time. Never use it for a prompt, code, an err
 ## Code editor theme
 
 ```ts
-monaco.editor.defineTheme('codearena', {
+monaco.editor.defineTheme('dimaaglagaa', {
   base: 'vs-dark', inherit: true,
   rules: [
     { token: 'keyword', foreground: 'FF8AB0' },
@@ -182,7 +182,7 @@ Keep it short and stepped, like a sprite: `transition: transform 120ms steps(3)`
 ## Do not
 
 - Copy the Jules octopus, logotype or page layout.
-- Use ASCII art for the logo. It breaks on phones and screen readers. Set `CODEARENA` in Silkscreen.
+- Use ASCII art for the logo. It breaks on phones and screen readers. Set `DIMAAGLAGAA` in Silkscreen: 48px on desktop, 32px on phones, or stacked as `DIMAAG` over `LAGAA`.
 - Add a light mode, a third font, or glow effects.
 
 ## Build order tonight

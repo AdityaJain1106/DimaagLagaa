@@ -1,0 +1,45 @@
+project_id = "dimaaglagaa"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[realtime]
+enabled = true
+
+[functions.health]
+verify_jwt = false
+
+[functions.me]
+verify_jwt = false
+
+[functions.rooms]
+verify_jwt = false
+
+[functions.matches]
+verify_jwt = false
+
+[functions.leaderboard]
+verify_jwt = false
+
+[functions.submissions]
+verify_jwt = false
+
+[functions.match-tick]
+verify_jwt = false
+
+[functions.solo]
+verify_jwt = false
+
+[functions.feedback]
+verify_jwt = false
+
+[functions.weekly]
+verify_jwt = false

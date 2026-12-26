@@ -1,0 +1,93 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { PixelAvatar } from '@/components/PixelAvatar';
+import { useAuthStore } from '@/features/auth/authStore';
+import { api, isBackendConfigured } from '@/lib/api';
+
+export function SoloHomePage() {
+  const navigate = useNavigate();
+  const { profile, fixtureMode } = useAuthStore();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!profile) return null;
+
+  const handleStartSolo = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (fixtureMode || !isBackendConfigured) {
+        navigate('/solo/fixture-solo');
+        return;
+      }
+      const s = await api.post<{ sessionId: string }>('/solo/start');
+      navigate(`/solo/${s.sessionId}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start solo session');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-[760px] mx-auto px-4 py-12 flex flex-col gap-8">
+      <section className="card p-6 flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex items-center gap-4">
+          <PixelAvatar seed={profile.id} size={48} />
+          <div>
+            <div className="text-[20px] font-bold text-ink">{profile.username}</div>
+            <div className="text-[14px] text-muted">
+              Tier: <span className="text-info font-bold">{profile.tier}</span> · Language: {profile.selectedLanguage}
+            </div>
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="text-[28px] font-bold text-action tabular-nums">{profile.totalXp} XP</div>
+          <div className="text-[14px] text-muted">Streak: {profile.streak}d</div>
+        </div>
+      </section>
+
+      <section className="card p-6 flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1
+            className="text-[28px] sm:text-[32px] text-info leading-none"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            SOLO QUICK PLAY
+          </h1>
+          <p className="text-[16px] text-ink leading-[1.6]">
+            Practice 5 random questions in Java, C++, or Python to earn XP and climb the leaderboard.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[14px]">
+          <div className="p-3 bg-raised/60 border border-line/50 rounded-[2px]">
+            <div className="text-muted">MCQ</div>
+            <div className="text-correct font-bold">+10 XP</div>
+          </div>
+          <div className="p-3 bg-raised/60 border border-line/50 rounded-[2px]">
+            <div className="text-muted">Debugging</div>
+            <div className="text-correct font-bold">+20 XP</div>
+          </div>
+          <div className="p-3 bg-raised/60 border border-line/50 rounded-[2px]">
+            <div className="text-muted">Partial Code</div>
+            <div className="text-correct font-bold">+25 XP</div>
+          </div>
+        </div>
+
+        {error && <p className="text-[14px] text-wrong">{error}</p>}
+
+        <div>
+          <button
+            type="button"
+            className="btn btn-main w-full sm:w-auto"
+            disabled={busy}
+            onClick={handleStartSolo}
+          >
+            {busy ? 'Starting...' : 'Start Solo Run'}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
