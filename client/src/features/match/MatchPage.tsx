@@ -42,7 +42,8 @@ export function MatchPage() {
 
   const [selectedOption, setSelectedOption] = useState<string>('');
   const [editorLang, setEditorLang] = useState<Language>(profile?.selectedLanguage ?? 'JAVA');
-  const [codeDraft, setCodeDraft] = useState<string>('');
+  const [initialCode, setInitialCode] = useState<string>('');
+  const latestCodeRef = useRef<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const pendingReqIdRef = useRef<string | null>(null);
@@ -184,41 +185,53 @@ export function MatchPage() {
     return snapshot.question.codeByLang?.[editorLang] ?? snapshot.question.code;
   }, [snapshot?.question, editorLang]);
 
-  // Sync editor draft with sessionStorage when round/question/language changes
+  const editorResetKey = snapshot?.question
+    ? `${snapshot.matchId}:${snapshot.roundNumber}:${snapshot.question.id}:${editorLang}`
+    : '';
+
+  const draftTimerRef = useRef<number | null>(null);
+  const activeDraftKeyRef = useRef<string | null>(null);
+
+  // Sync editor initial value ONLY when matchId / roundNumber / question.id / editorLang changes
   useEffect(() => {
+    if (draftTimerRef.current !== null && activeDraftKeyRef.current) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+      window.sessionStorage.setItem(activeDraftKeyRef.current, latestCodeRef.current);
+    }
+
     if (!snapshot?.question) return;
     const key = draftStorageKey(snapshot.matchId, snapshot.roundNumber, editorLang);
+    activeDraftKeyRef.current = key;
     const saved = window.sessionStorage.getItem(key);
-    if (saved !== null) {
-      setCodeDraft(saved);
-    } else if (activeCodeBlock) {
-      setCodeDraft(activeCodeBlock.starterCode);
-    } else {
-      setCodeDraft('');
-    }
+    const nextCode = saved !== null ? saved : (activeCodeBlock?.starterCode ?? '');
+    latestCodeRef.current = nextCode;
+    setInitialCode(nextCode);
     setSelectedOption('');
     setSubmitError(null);
     pendingReqIdRef.current = null;
-  }, [snapshot?.matchId, snapshot?.roundNumber, snapshot?.question?.id, editorLang, activeCodeBlock]);
-
-  const draftTimerRef = useRef<number | null>(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorResetKey]);
 
   const handleCodeChange = (val: string) => {
-    setCodeDraft(val);
+    latestCodeRef.current = val;
     if (!snapshot) return;
     const key = draftStorageKey(snapshot.matchId, snapshot.roundNumber, editorLang);
+    activeDraftKeyRef.current = key;
     if (draftTimerRef.current !== null) {
       window.clearTimeout(draftTimerRef.current);
     }
     draftTimerRef.current = window.setTimeout(() => {
-      window.sessionStorage.setItem(key, val);
+      draftTimerRef.current = null;
+      window.sessionStorage.setItem(key, latestCodeRef.current);
     }, 400);
   };
 
   useEffect(() => {
     return () => {
-      if (draftTimerRef.current !== null) {
+      if (draftTimerRef.current !== null && activeDraftKeyRef.current) {
         window.clearTimeout(draftTimerRef.current);
+        window.sessionStorage.setItem(activeDraftKeyRef.current, latestCodeRef.current);
       }
     };
   }, []);
@@ -232,7 +245,7 @@ export function MatchPage() {
 
   const handleSubmit = async () => {
     if (!snapshot?.question || submitting) return;
-    const answer = snapshot.question.type === 'MCQ' ? selectedOption : codeDraft;
+    const answer = snapshot.question.type === 'MCQ' ? selectedOption : latestCodeRef.current;
     if (!answer) return;
 
     setSubmitting(true);
@@ -446,10 +459,11 @@ export function MatchPage() {
               </div>
             ) : activeCodeBlock ? (
               <CodeEditor
+                resetKey={editorResetKey}
                 language={editorLang}
                 onLanguageChange={setEditorLang}
                 prefix={activeCodeBlock.prefix}
-                value={codeDraft}
+                value={initialCode}
                 suffix={activeCodeBlock.suffix}
                 support={activeCodeBlock.support}
                 onChange={handleCodeChange}
@@ -466,7 +480,7 @@ export function MatchPage() {
               <button
                 type="button"
                 className="btn btn-main shrink-0 w-full sm:w-auto"
-                disabled={lockedOut || (isMcq ? !selectedOption : !codeDraft.trim())}
+                disabled={lockedOut || (isMcq && !selectedOption)}
                 onClick={handleSubmit}
               >
                 {submitting || mySub?.verdict === 'PENDING' ? (

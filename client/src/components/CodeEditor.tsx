@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
 import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
@@ -60,6 +61,7 @@ function getLangExtension(language: Language) {
 }
 
 interface CodeEditorProps {
+  resetKey?: string;
   language: Language;
   onLanguageChange?: (language: Language) => void;
   prefix: string;
@@ -71,6 +73,7 @@ interface CodeEditorProps {
 }
 
 export function CodeEditor({
+  resetKey,
   language,
   onLanguageChange,
   prefix,
@@ -80,6 +83,11 @@ export function CodeEditor({
   onChange,
   disabled = false,
 }: CodeEditorProps) {
+  const extensions = useMemo(
+    () => [getLangExtension(language), dimaagTheme],
+    [language]
+  );
+
   return (
     <div className="flex flex-col border border-line rounded-[4px] bg-surface overflow-hidden">
       {prefix.trim() && (
@@ -108,11 +116,12 @@ export function CodeEditor({
           )}
         </div>
         <CodeMirror
+          key={resetKey ?? language}
           value={value}
           theme="none"
           onChange={onChange}
           editable={!disabled}
-          extensions={[getLangExtension(language), dimaagTheme]}
+          extensions={extensions}
           basicSetup={{
             lineNumbers: true,
             highlightActiveLineGutter: true,
