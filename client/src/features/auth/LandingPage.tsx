@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isBackendConfigured } from '@/lib/api';
 import { isFirebaseConfigured, signInWithGoogle } from '@/lib/auth';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuthStore } from './authStore';
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
@@ -11,6 +12,7 @@ const SUPABASE_ANON_KEY =
   '';
 
 export function LandingPage() {
+  usePageTitle();
   const navigate = useNavigate();
   const { profile, error: storeError, enterFixturePreview } = useAuthStore();
   const [busy, setBusy] = useState(false);

@@ -6,6 +6,7 @@ import { CodeEditor } from '@/components/CodeEditor';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 interface WeeklyChallengeDetail {
   id: string;
@@ -69,6 +70,10 @@ export function WeeklyChallengePage() {
   });
 
   const challenge = data?.challenge ?? null;
+
+  usePageTitle(
+    challenge ? `${challenge.problemNumber}. ${challenge.title}` : 'Weekly Challenge'
+  );
 
   const activeBlock = useMemo(() => {
     if (!challenge) return null;

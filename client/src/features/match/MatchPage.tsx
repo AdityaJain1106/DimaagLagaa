@@ -19,6 +19,7 @@ import { PixelAvatar } from '@/components/PixelAvatar';
 import { TimerDisplay } from '@/components/TimerDisplay';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, ApiRequestError, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { subscribePrivateChannel } from '@/lib/supabase';
 import { useMatchStore } from './matchStore';
 
@@ -46,6 +47,14 @@ export function MatchPage() {
   const [initialCode, setInitialCode] = useState<string>('');
   const latestCodeRef = useRef<string>('');
   const [submitting, setSubmitting] = useState(false);
+
+  usePageTitle(
+    snapshot
+      ? snapshot.phase === 'MATCH_COMPLETE'
+        ? 'Match Complete'
+        : `Round ${snapshot.roundNumber}/${snapshot.totalRounds}`
+      : 'Match'
+  );
   const [submitError, setSubmitError] = useState<string | null>(null);
   const pendingReqIdRef = useRef<string | null>(null);
 

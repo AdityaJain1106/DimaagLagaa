@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 interface WeeklyChallengeSummary {
   id: string;
@@ -39,6 +40,7 @@ function formatSolveTime(ms: number): string {
 }
 
 export function WeeklyPage() {
+  usePageTitle('Weekly Boss');
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
 

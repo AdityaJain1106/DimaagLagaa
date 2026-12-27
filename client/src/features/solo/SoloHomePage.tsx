@@ -5,8 +5,10 @@ import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 export function SoloHomePage() {
+  usePageTitle('Solo Play');
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
   const [mode, setMode] = useState<GameMode>(

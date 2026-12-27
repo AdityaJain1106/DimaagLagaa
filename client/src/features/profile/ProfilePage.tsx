@@ -4,10 +4,12 @@ import { UsernameSchema, type Language, type UserProfile } from '@shared/contrac
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 export function ProfilePage() {
   const navigate = useNavigate();
   const { profile, fixtureMode, refreshProfile } = useAuthStore();
+  usePageTitle(profile?.username ?? 'Profile');
   const [username, setUsername] = useState(profile?.username ?? '');
   const [language, setLanguage] = useState<Language>(profile?.selectedLanguage ?? 'JAVA');
   const [busy, setBusy] = useState(false);

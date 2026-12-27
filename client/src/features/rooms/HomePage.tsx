@@ -12,9 +12,11 @@ import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
 import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuthStore } from '@/features/auth/authStore';
 
 export function HomePage() {
+  usePageTitle('Arena');
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
   const [codeChars, setCodeChars] = useState<string[]>(Array(ROOM_CODE_LENGTH).fill(''));

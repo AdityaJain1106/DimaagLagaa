@@ -5,6 +5,7 @@ import { FIXTURE_USERS } from '@shared/fixtures';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 const FIXTURE_LEADERBOARD: LeaderboardResponse = {
   period: 'all',
@@ -21,6 +22,7 @@ const FIXTURE_LEADERBOARD: LeaderboardResponse = {
 };
 
 export function LeaderboardPage() {
+  usePageTitle('Leaderboard');
   const { profile, fixtureMode } = useAuthStore();
   const [period, setPeriod] = useState<LeaderboardPeriod>('all');
 

@@ -11,6 +11,7 @@ import { FIXTURE_DEBUG_QUESTION } from '@shared/fixtures';
 import { CodeEditor } from '@/components/CodeEditor';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 interface SoloSnapshot {
   sessionId: string;
@@ -52,6 +53,14 @@ export function SoloPage() {
   const [result, setResult] = useState<SoloSubmitResponse | null>(null);
   const [sessionXp, setSessionXp] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  usePageTitle(
+    snapshot
+      ? snapshot.completed
+        ? 'Solo Complete'
+        : `Solo (${snapshot.position + 1}/${snapshot.totalQuestions})`
+      : 'Solo Practice'
+  );
 
   useEffect(() => {
     if (fixtureMode || !isBackendConfigured || !sessionId) return;

@@ -11,10 +11,12 @@ import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { subscribePrivateChannel } from '@/lib/supabase';
 
 export function LobbyPage() {
   const { code = '' } = useParams();
+  usePageTitle(code ? `Lobby ${code.toUpperCase()}` : 'Lobby');
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
   const [room, setRoom] = useState<RoomSnapshot | null>(
