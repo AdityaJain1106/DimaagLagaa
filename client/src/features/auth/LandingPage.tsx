@@ -11,6 +11,59 @@ const SUPABASE_ANON_KEY =
   (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ??
   '';
 
+const CODE_ROUNDS_ENABLED = import.meta.env.VITE_CODE_ROUNDS_ENABLED !== 'false';
+
+const MODE_SHOWCASE = [
+  {
+    id: 'MIX',
+    title: 'MIX',
+    rounds: '7 Rounds',
+    subtitle: 'The full arena experience.',
+    badge: '2 MCQ · 3 Debug · 2 Partial',
+    description: 'Balanced rounds testing concepts, bug hunting, and live algorithm fixes.',
+    accent: 'text-action border-action/60',
+    requiresCode: true,
+  },
+  {
+    id: 'MCQ_ONLY',
+    title: 'MCQ ONLY',
+    rounds: '10 Rounds',
+    subtitle: 'Rapid fire sprint.',
+    badge: '10 MCQs · 45s each',
+    description: 'Pure concepts and output prediction at high speed against the clock.',
+    accent: 'text-info border-info/60',
+    requiresCode: false,
+  },
+  {
+    id: 'CODE_ONLY',
+    title: 'CODE ONLY',
+    rounds: '5 Rounds',
+    subtitle: 'Pure implementation with live judge.',
+    badge: '3 Debug · 2 Partial',
+    description: 'Hands-on coding rounds with real execution in Java, C++, or Python.',
+    accent: 'text-correct border-correct/60',
+    requiresCode: true,
+  },
+] as const;
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '01',
+    title: 'Pick a Mode',
+    body: 'Choose Mix (7Q), MCQ (10Q), or Code (5Q) in Arena or Solo.',
+  },
+  {
+    step: '02',
+    title: 'Compete Live',
+    body: 'Answer MCQs or submit code against the server clock.',
+  },
+  {
+    step: '03',
+    title: 'Earn XP & Climb',
+    body: 'Fastest accurate solutions take the win and leaderboard spots.',
+  },
+] as const;
+
 export function LandingPage() {
   usePageTitle();
   const navigate = useNavigate();
@@ -91,7 +144,7 @@ export function LandingPage() {
         <div className="absolute bottom-[12%] left-[25%] w-1 h-1 bg-ink" />
       </div>
 
-      <main className="max-w-[960px] mx-auto px-4 py-12 flex flex-col gap-12 relative z-10">
+      <main className="max-w-[1000px] mx-auto px-4 py-10 sm:py-12 flex flex-col gap-12 relative z-10">
         {/* Hero Card */}
         <section className="card p-6 sm:p-10 flex flex-col gap-6">
           <div className="h-1 w-full bg-line/40 flex">
@@ -101,6 +154,18 @@ export function LandingPage() {
             <div className="w-1/4 bg-wrong" />
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 text-[12px] font-bold">
+            <span className="px-2.5 py-1 rounded-[2px] border border-info text-info bg-raised">
+              3 Game Modes
+            </span>
+            <span className="px-2.5 py-1 rounded-[2px] border border-correct text-correct bg-surface">
+              Real-Time Battles
+            </span>
+            <span className="px-2.5 py-1 rounded-[2px] border border-action text-action bg-surface">
+              Java · C++ · Python
+            </span>
+          </div>
+
           <div className="flex flex-col gap-3">
             <h1
               className="text-[32px] sm:text-[48px] leading-tight tracking-wide text-ink"
@@ -108,9 +173,8 @@ export function LandingPage() {
             >
               DIMAAGLAGAA
             </h1>
-            <p className="text-[18px] text-ink max-w-[65ch] leading-[1.6]">
-              A real-time, 7-round coding battle arena. Race 2–8 players through MCQs, live bug hunts,
-              and partial-code challenges in Java, C++, or Python — or grind Solo Quick Play to climb ranks.
+            <p className="text-[18px] sm:text-[20px] text-ink max-w-[60ch] leading-[1.5]">
+              Code fast. Debug sharp. Outplay your lobby.
             </p>
           </div>
 
@@ -127,7 +191,7 @@ export function LandingPage() {
                 className="btn btn-main"
                 onClick={() => navigate('/arena')}
               >
-                Enter Arena ({profile.username})
+                Play Now ({profile.username})
               </button>
             ) : (
               <button
@@ -136,7 +200,7 @@ export function LandingPage() {
                 disabled={busy || !isFirebaseConfigured}
                 onClick={handleGoogleSignIn}
               >
-                {busy ? 'Signing in...' : 'Sign in / Sign up with Google'}
+                {busy ? 'Signing in...' : 'Sign in / Play Now'}
               </button>
             )}
 
@@ -159,38 +223,78 @@ export function LandingPage() {
           </p>
         </section>
 
+        {/* Game Mode Showcase */}
+        <section className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-[20px] font-bold text-ink">3 Ways to Battle</h2>
+            <p className="text-[14px] text-muted">
+              Pick your format before creating a 2–8 player lobby or launching Solo Quick Play.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {MODE_SHOWCASE.map((mode) => {
+              const disabled = mode.requiresCode && !CODE_ROUNDS_ENABLED;
+              return (
+                <div
+                  key={mode.id}
+                  className={`card p-5 flex flex-col justify-between gap-4 transition-transform duration-100 ${
+                    disabled
+                      ? 'opacity-55 border-line/50'
+                      : 'hover:bg-raised/70 hover:border-info/70 hover:-translate-y-0.5'
+                  }`}
+                >
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[18px] font-bold text-ink">{mode.title}</span>
+                          <span className="text-[12px] font-bold px-2 py-0.5 rounded-[2px] border border-line text-muted bg-surface">
+                            {mode.rounds}
+                          </span>
+                        </div>
+                        <p className="text-[13px] font-bold text-action mt-1">{mode.subtitle}</p>
+                      </div>
+
+                      {disabled && (
+                        <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-[2px] border border-wrong text-wrong bg-surface shrink-0">
+                          Disabled
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      className={`inline-flex w-fit items-center px-2.5 py-1 rounded-[2px] border bg-surface text-[12px] font-bold ${mode.accent}`}
+                    >
+                      {mode.badge}
+                    </div>
+                  </div>
+
+                  <p className="text-[14px] text-muted leading-[1.5]">{mode.description}</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
         {/* How It Works */}
         <section className="flex flex-col gap-4">
-          <h2 className="text-[20px] font-bold text-ink">How a 7-Round Battle Works</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="card p-5 flex flex-col gap-2">
-              <div className="text-[14px] font-bold text-info">ROUNDS 1–2 · MCQ</div>
-              <div className="text-[16px] font-bold">45s Rapid Fire</div>
-              <p className="text-[14px] text-muted leading-[1.5]">
-                1 attempt per round. Answers stay hidden until everyone locks in.
-              </p>
-            </div>
-            <div className="card p-5 flex flex-col gap-2">
-              <div className="text-[14px] font-bold text-action">ROUNDS 3–5 · DEBUG</div>
-              <div className="text-[16px] font-bold">150–180s Bug Hunt</div>
-              <p className="text-[14px] text-muted leading-[1.5]">
-                Spot and fix the bug in real code. Up to 3 judged attempts per round.
-              </p>
-            </div>
-            <div className="card p-5 flex flex-col gap-2">
-              <div className="text-[14px] font-bold text-wrong">ROUNDS 6–7 · PARTIAL</div>
-              <div className="text-[16px] font-bold">180–240s Final Boss</div>
-              <p className="text-[14px] text-muted leading-[1.5]">
-                Complete the core algorithm inside locked starter code.
-              </p>
-            </div>
-            <div className="card p-5 flex flex-col gap-2">
-              <div className="text-[14px] font-bold text-correct">XP & RANKS</div>
-              <div className="text-[16px] font-bold">Climb Tiers</div>
-              <p className="text-[14px] text-muted leading-[1.5]">
-                Earn +50 XP for arena wins and +10/+20/+25 XP in Solo Quick Play.
-              </p>
-            </div>
+          <h2 className="text-[20px] font-bold text-ink">How It Works</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {HOW_IT_WORKS_STEPS.map((item) => (
+              <div
+                key={item.step}
+                className="card p-5 flex items-start gap-3 hover:bg-raised/50 transition-colors"
+              >
+                <span className="text-[14px] font-bold text-action px-2 py-0.5 rounded-[2px] border border-action/60 bg-raised shrink-0">
+                  {item.step}
+                </span>
+                <div className="flex flex-col gap-1">
+                  <div className="text-[16px] font-bold text-ink">{item.title}</div>
+                  <p className="text-[14px] text-muted leading-[1.5]">{item.body}</p>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
