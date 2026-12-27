@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Check, Copy } from 'lucide-react';
-import { MIN_ROOM_PLAYERS, type MatchSnapshot, type RoomSnapshot } from '@shared/contracts';
+import {
+  GAME_MODE_CONFIG,
+  MIN_ROOM_PLAYERS,
+  type MatchSnapshot,
+  type RoomSnapshot,
+} from '@shared/contracts';
 import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
@@ -154,7 +159,12 @@ export function LobbyPage() {
       {/* Room code header */}
       <div className="card p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          <div className="text-[14px] text-muted uppercase tracking-wider">Room code</div>
+          <div className="flex items-center gap-3">
+            <span className="text-[14px] text-muted uppercase tracking-wider">Room code</span>
+            <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
+              {GAME_MODE_CONFIG[room.mode ?? 'MIX'].label}
+            </span>
+          </div>
           <div
             className="text-[40px] sm:text-[48px] leading-none text-ink tracking-widest mt-1"
             style={{ fontFamily: 'var(--font-display)' }}

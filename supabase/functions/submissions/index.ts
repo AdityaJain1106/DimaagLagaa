@@ -1,5 +1,6 @@
 import { buildSource, evaluateJudgeOutput, type JudgeRunResult } from '../_shared/buildSource.ts';
 import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.ts';
+import { executeWithFallback, type SupportedLang } from '../_shared/judgeRunner.ts';
 import { tryAdvanceMatch } from '../_shared/matchEngine.ts';
 import { broadcastEvent } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
@@ -281,7 +282,7 @@ async function executeCode(
   if (provider === 'judge0' || Deno.env.get('JUDGE0_URL')) {
     return await runJudge0(source, lang, timeMs, memoryMb);
   }
-  return await runWandbox(source, lang);
+  return await executeWithFallback(source, lang);
 }
 
 Deno.serve(async (req) => {
@@ -355,7 +356,12 @@ Deno.serve(async (req) => {
       .eq('id', matchId)
       .single();
 
-    if (!match || match.phase !== 'ROUND_ACTIVE' || match.round_number !== roundNumber) {
+    if (
+      !match ||
+      match.phase !== 'ROUND_ACTIVE' ||
+      match.round_number !== roundNumber ||
+      roundNumber > Number(match.total_rounds ?? 7)
+    ) {
       return fail('ROUND_CLOSED', 'Round is not active', requestId, 409);
     }
 
@@ -449,7 +455,7 @@ Deno.serve(async (req) => {
       const nonce = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
       const codeParts = q.code?.[requestedLang] ?? q.code?.JAVA ?? { prefix: '', suffix: '', support: '' };
       const probe = secret?.code?.[requestedLang]?.probe ?? secret?.code?.JAVA?.probe ?? '';
-      const fullSource = buildSource(codeParts, answer, probe, nonce);
+      const fullSource = buildSource(codeParts, answer, probe, nonce, requestedLang);
       const limits = secret?.evaluation?.limits ?? { timeMs: 6000, memoryMb: 512 };
 
       let runResult = await executeCode(fullSource, requestedLang, limits.timeMs, limits.memoryMb);

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildSource, evaluateJudgeOutput } from '../supabase/functions/_shared/buildSource';
+import {
+  buildSource,
+  evaluateJudgeOutput,
+  normalizePythonIndentation,
+} from '../supabase/functions/_shared/buildSource';
 
 describe('buildSource & evaluateJudgeOutput', () => {
   it('wraps prefix, playerCode, suffix, support, and nonce-replaced probe', () => {
@@ -70,5 +74,12 @@ describe('buildSource & evaluateJudgeOutput', () => {
     );
     expect(accepted.verdict).toBe('ACCEPTED');
     expect(accepted.testResults.every((t) => t.passed)).toBe(true);
+  });
+
+  it('normalizes Python base indentation and tabs while preserving relative nesting', () => {
+    const prefix = 'def max_arr(a):\n    best = a[0]\n    for i in range(1, len(a)):\n';
+    const userCode = 'if a[i] > best:\n\tbest = a[i]';
+    const normalized = normalizePythonIndentation(prefix, userCode);
+    expect(normalized).toBe('        if a[i] > best:\n            best = a[i]');
   });
 });

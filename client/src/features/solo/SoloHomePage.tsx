@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { GAME_MODE_CONFIG, type GameMode } from '@shared/contracts';
+import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
@@ -7,6 +9,9 @@ import { api, isBackendConfigured } from '@/lib/api';
 export function SoloHomePage() {
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
+  const [mode, setMode] = useState<GameMode>(
+    import.meta.env.VITE_CODE_ROUNDS_ENABLED === 'false' ? 'MCQ_ONLY' : 'MIX'
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +25,7 @@ export function SoloHomePage() {
         navigate('/solo/fixture-solo');
         return;
       }
-      const s = await api.post<{ sessionId: string }>('/solo/start');
+      const s = await api.post<{ sessionId: string }>('/solo/start', { mode });
       navigate(`/solo/${s.sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not start solo session');
@@ -56,9 +61,11 @@ export function SoloHomePage() {
             SOLO QUICK PLAY
           </h1>
           <p className="text-[16px] text-ink leading-[1.6]">
-            Practice 5 random questions in Java, C++, or Python to earn XP and climb the leaderboard.
+            {GAME_MODE_CONFIG[mode].description} — earn XP in Java, C++, or Python.
           </p>
         </div>
+
+        <ModeSelector value={mode} onChange={setMode} disabled={busy} />
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[14px]">
           <div className="p-3 bg-raised/60 border border-line/50 rounded-[2px]">

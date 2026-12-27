@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { Language, PublicQuestion, Verdict } from '@shared/contracts';
+import {
+  GAME_MODE_CONFIG,
+  type GameMode,
+  type Language,
+  type PublicQuestion,
+  type Verdict,
+} from '@shared/contracts';
 import { FIXTURE_DEBUG_QUESTION } from '@shared/fixtures';
 import { CodeEditor } from '@/components/CodeEditor';
 import { useAuthStore } from '@/features/auth/authStore';
@@ -116,10 +122,14 @@ export function SoloPage() {
 
   const handlePlayAgain = async () => {
     if (fixtureMode || !isBackendConfigured) {
-      navigate('/');
+      navigate('/solo');
       return;
     }
-    const fresh = await api.post<SoloSnapshot>('/solo/start');
+    const modeParam =
+      snapshot?.mode === 'MIX' || snapshot?.mode === 'MCQ_ONLY' || snapshot?.mode === 'CODE_ONLY'
+        ? snapshot.mode
+        : 'MIX';
+    const fresh = await api.post<SoloSnapshot>('/solo/start', { mode: modeParam });
     setSessionXp(0);
     navigate(`/solo/${fresh.sessionId}`, { replace: true });
   };
@@ -174,7 +184,10 @@ export function SoloPage() {
   return (
     <div className="max-w-[1200px] mx-auto px-4 py-6 flex flex-col gap-4">
       <header className="card px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
+            {GAME_MODE_CONFIG[(snapshot.mode as GameMode) ?? 'MIX']?.shortLabel ?? snapshot.mode}
+          </span>
           <span className="text-[14px] font-bold text-muted">
             SOLO {snapshot.position + 1}/{snapshot.totalQuestions}
           </span>
@@ -245,6 +258,7 @@ export function SoloPage() {
             </div>
           ) : activeCodeBlock ? (
             <CodeEditor
+              resetKey={`${q.id}:${editorLang}`}
               language={editorLang}
               onLanguageChange={setEditorLang}
               prefix={activeCodeBlock.prefix}

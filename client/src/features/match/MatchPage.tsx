@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  GAME_MODE_CONFIG,
   ROUND_CONFIG,
   type Language,
   type MatchSnapshot,
@@ -236,12 +237,21 @@ export function MatchPage() {
     };
   }, []);
 
-  const roundMeta = useMemo(
-    () =>
-      ROUND_CONFIG.find((r) => r.roundNumber === snapshot?.roundNumber) ??
-      ROUND_CONFIG[0],
-    [snapshot?.roundNumber]
-  );
+  const roundMeta = useMemo(() => {
+    const mode = snapshot?.mode ?? 'MIX';
+    const rNum = snapshot?.roundNumber ?? 1;
+    const total = snapshot?.totalRounds ?? 7;
+    if (rNum === total) {
+      return { name: 'Final Boss' };
+    }
+    if (mode === 'MIX') {
+      return ROUND_CONFIG.find((r) => r.roundNumber === rNum) ?? ROUND_CONFIG[0];
+    }
+    if (mode === 'MCQ_ONLY') {
+      return { name: 'Rapid MCQ' };
+    }
+    return { name: snapshot?.question?.type === 'PARTIAL' ? 'Code Sprint' : 'Bug Hunter' };
+  }, [snapshot?.mode, snapshot?.roundNumber, snapshot?.totalRounds, snapshot?.question?.type]);
 
   const handleSubmit = async () => {
     if (!snapshot?.question || submitting) return;
@@ -335,13 +345,16 @@ export function MatchPage() {
 
       {/* Sticky Header */}
       <header className="sticky top-0 z-20 card px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
+            {GAME_MODE_CONFIG[snapshot.mode ?? 'MIX'].shortLabel}
+          </span>
           <span className="text-[14px] font-bold text-muted">
             ROUND {snapshot.roundNumber}/{snapshot.totalRounds}
           </span>
           <span
             className={`text-[24px] sm:text-[32px] leading-none uppercase ${
-              snapshot.roundNumber === 7 ? 'text-wrong' : 'text-ink'
+              snapshot.roundNumber === snapshot.totalRounds ? 'text-wrong' : 'text-ink'
             }`}
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -376,7 +389,7 @@ export function MatchPage() {
         <div className="card p-12 text-center flex flex-col items-center gap-4">
           <div
             className={`text-[36px] sm:text-[48px] ${
-              snapshot.roundNumber === 7 ? 'text-wrong' : 'text-action'
+              snapshot.roundNumber === snapshot.totalRounds ? 'text-wrong' : 'text-action'
             }`}
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -558,6 +571,9 @@ export function MatchPage() {
       {(snapshot.phase === 'MATCH_COMPLETE' || snapshot.phase === 'ABANDONED') && (
         <div className="flex flex-col gap-8">
           <div className="card p-8 text-center flex flex-col items-center gap-4">
+            <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
+              {GAME_MODE_CONFIG[snapshot.mode ?? 'MIX'].label}
+            </span>
             <h2
               className="text-[32px] sm:text-[40px] text-action"
               style={{ fontFamily: 'var(--font-display)' }}

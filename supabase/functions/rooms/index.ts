@@ -46,6 +46,7 @@ async function buildRoomSnapshot(supabase: SupabaseClient, roomId: string) {
     hostId: room.host_id,
     visibility: room.visibility,
     maxPlayers: room.max_players,
+    mode: room.mode ?? 'MIX',
     status: room.status,
     expiresAt: room.expires_at,
     activeMatchId: liveMatch?.id ?? null,
@@ -83,6 +84,8 @@ Deno.serve(async (req) => {
         return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid room payload', requestId, 400, req);
       }
       const { name, maxPlayers } = parsed.data;
+      const codeEnabled = Deno.env.get('CODE_ROUNDS_ENABLED') !== 'false';
+      const mode = codeEnabled ? parsed.data.mode : 'MCQ_ONLY';
       const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
 
       let room = null;
@@ -96,6 +99,7 @@ Deno.serve(async (req) => {
             host_id: user.id,
             visibility: 'PRIVATE',
             max_players: maxPlayers,
+            mode,
             status: 'WAITING',
             expires_at: expiresAt,
           })

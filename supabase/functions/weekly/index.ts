@@ -1,5 +1,6 @@
-import { buildSource, evaluateJudgeOutput, type JudgeRunResult } from '../_shared/buildSource.ts';
+import { buildSource, evaluateJudgeOutput } from '../_shared/buildSource.ts';
 import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.ts';
+import { executeWithFallback, type SupportedLang } from '../_shared/judgeRunner.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
 import { WeeklySubmitSchema } from '../_shared/validation.ts';
@@ -229,12 +230,13 @@ Deno.serve(async (req) => {
         { prefix: starter.prefix ?? '', suffix: starter.suffix ?? '', support: starter.support ?? '' },
         answer,
         probe,
-        nonce
+        nonce,
+        lang
       );
 
-      let runResult = await runWandbox(fullSource, lang);
+      let runResult = await executeWithFallback(fullSource, lang);
       if (runResult.internalError) {
-        runResult = await runWandbox(fullSource, lang);
+        runResult = await executeWithFallback(fullSource, lang);
       }
 
       const graded = evaluateJudgeOutput(runResult, secret?.tests ?? [], nonce);

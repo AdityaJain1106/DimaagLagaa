@@ -3,6 +3,7 @@ import { z } from 'https://esm.sh/zod@3.24.1';
 const CONTROL_OR_ZW_RE = /[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/;
 
 export const LanguageEnum = z.enum(['JAVA', 'CPP', 'PYTHON']);
+export const GameModeEnum = z.enum(['MIX', 'MCQ_ONLY', 'CODE_ONLY']);
 export const RoomCodeStr = z
   .string()
   .trim()
@@ -31,6 +32,13 @@ export const CreateRoomSchema = z
       .refine((v) => !CONTROL_OR_ZW_RE.test(v), 'Invalid characters in room name')
       .default('Battle Room'),
     maxPlayers: z.number().int().min(2).max(8).default(8),
+    mode: GameModeEnum.default('MIX'),
+  })
+  .strict();
+
+export const SoloStartSchema = z
+  .object({
+    mode: GameModeEnum.default('MIX'),
   })
   .strict();
 
@@ -50,7 +58,7 @@ export const ReadyRoomSchema = z
 export const CreateSubmissionSchema = z
   .object({
     matchId: z.string().uuid(),
-    roundNumber: z.number().int().min(1).max(7),
+    roundNumber: z.number().int().min(1).max(10),
     language: LanguageEnum,
     answer: z.string().min(1).max(8000),
     clientRequestId: z.string().uuid(),

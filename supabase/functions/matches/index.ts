@@ -9,6 +9,17 @@ import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
 import { RoomCodeBodySchema } from '../_shared/validation.ts';
 
+function secureShuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  const rand = new Uint32Array(1);
+  for (let i = arr.length - 1; i > 0; i--) {
+    crypto.getRandomValues(rand);
+    const j = rand[0]! % (i + 1);
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
+
 Deno.serve(async (req) => {
   const opt = handleOptions(req);
   if (opt) return opt;
@@ -60,30 +71,68 @@ Deno.serve(async (req) => {
       }
 
       const userIds = players.map((p) => p.user_id);
-      const { data: setId, error: setErr } = await supabase.rpc('select_question_set_for_match', {
-        p_user_ids: userIds,
-      });
+      const codeEnabled = Deno.env.get('CODE_ROUNDS_ENABLED') !== 'false';
+      const mode = codeEnabled ? (room.mode ?? 'MIX') : 'MCQ_ONLY';
 
-      if (setErr || !setId) {
-        return fail('INTERNAL_ERROR', 'No published question set available', requestId, 500);
+      let setId: string | null = null;
+      let selectedRounds: Array<{ id: string; round_number: number }> = [];
+
+      if (mode === 'MIX') {
+        const { data: pickedSetId, error: setErr } = await supabase.rpc('select_question_set_for_match', {
+          p_user_ids: userIds,
+        });
+        if (setErr || !pickedSetId) {
+          return fail('INTERNAL_ERROR', 'No published question set available', requestId, 500);
+        }
+        setId = pickedSetId;
+
+        const { data: questions } = await supabase
+          .from('questions')
+          .select('id, round_number')
+          .eq('set_id', setId)
+          .order('round_number', { ascending: true });
+
+        if (!questions || questions.length < 7) {
+          return fail('INTERNAL_ERROR', 'Selected question set is incomplete', requestId, 500);
+        }
+        selectedRounds = questions.slice(0, 7);
+      } else if (mode === 'MCQ_ONLY') {
+        const { data: mcqs } = await supabase
+          .from('questions')
+          .select('id, question_sets!inner(status)')
+          .eq('type', 'MCQ')
+          .eq('question_sets.status', 'PUBLISHED');
+
+        const picked = secureShuffle(mcqs ?? []).slice(0, 10);
+        if (picked.length < 10) {
+          return fail('INTERNAL_ERROR', 'Not enough published MCQ questions', requestId, 500);
+        }
+        selectedRounds = picked.map((q, idx) => ({ id: q.id, round_number: idx + 1 }));
+      } else {
+        const { data: codeQs } = await supabase
+          .from('questions')
+          .select('id, type, question_sets!inner(status)')
+          .in('type', ['DEBUG', 'PARTIAL'])
+          .eq('question_sets.status', 'PUBLISHED');
+
+        const debugs = secureShuffle((codeQs ?? []).filter((q) => q.type === 'DEBUG')).slice(0, 3);
+        const partials = secureShuffle((codeQs ?? []).filter((q) => q.type === 'PARTIAL')).slice(0, 2);
+        const picked = [...debugs, ...partials];
+        if (picked.length < 5) {
+          return fail('INTERNAL_ERROR', 'Not enough published code questions', requestId, 500);
+        }
+        selectedRounds = picked.map((q, idx) => ({ id: q.id, round_number: idx + 1 }));
       }
 
-      const { data: questions } = await supabase
-        .from('questions')
-        .select('id, round_number')
-        .eq('set_id', setId)
-        .order('round_number', { ascending: true });
-
-      if (!questions || questions.length < 7) {
-        return fail('INTERNAL_ERROR', 'Selected question set is incomplete', requestId, 500);
-      }
-
+      const totalRounds = selectedRounds.length;
       const countdownEnds = new Date(Date.now() + 3000).toISOString();
       const { data: match, error: matchErr } = await supabase
         .from('matches')
         .insert({
           room_id: room.id,
           set_id: setId,
+          mode,
+          total_rounds: totalRounds,
           phase: 'COUNTDOWN',
           round_number: 1,
           phase_ends_at: countdownEnds,
@@ -113,7 +162,7 @@ Deno.serve(async (req) => {
       );
 
       await supabase.from('match_rounds').insert(
-        questions.map((q) => ({
+        selectedRounds.map((q) => ({
           match_id: match.id,
           round_number: q.round_number,
           question_id: q.id,

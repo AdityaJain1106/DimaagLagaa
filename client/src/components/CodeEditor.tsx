@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import CodeMirror from '@uiw/react-codemirror';
+import { indentWithTab } from '@codemirror/commands';
 import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
 import { python } from '@codemirror/lang-python';
-import { EditorView } from '@codemirror/view';
+import { indentUnit } from '@codemirror/language';
+import { EditorView, keymap } from '@codemirror/view';
 import type { Language } from '@shared/contracts';
 
 const dimaagTheme = EditorView.theme(
@@ -84,7 +86,12 @@ export function CodeEditor({
   disabled = false,
 }: CodeEditorProps) {
   const extensions = useMemo(
-    () => [getLangExtension(language), dimaagTheme],
+    () => [
+      getLangExtension(language),
+      indentUnit.of('    '),
+      keymap.of([indentWithTab]),
+      dimaagTheme,
+    ],
     [language]
   );
 

@@ -1,8 +1,15 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ROOM_CODE_LENGTH, RoomCodeSchema, type RoomSnapshot } from '@shared/contracts';
+import {
+  GAME_MODE_CONFIG,
+  ROOM_CODE_LENGTH,
+  RoomCodeSchema,
+  type GameMode,
+  type RoomSnapshot,
+} from '@shared/contracts';
 import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
+import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { api, isBackendConfigured } from '@/lib/api';
 import { useAuthStore } from '@/features/auth/authStore';
@@ -11,6 +18,9 @@ export function HomePage() {
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
   const [codeChars, setCodeChars] = useState<string[]>(Array(ROOM_CODE_LENGTH).fill(''));
+  const [mode, setMode] = useState<GameMode>(
+    import.meta.env.VITE_CODE_ROUNDS_ENABLED === 'false' ? 'MCQ_ONLY' : 'MIX'
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
@@ -30,7 +40,11 @@ export function HomePage() {
         navigate(`/room/${FIXTURE_ROOM.roomCode}`);
         return;
       }
-      const room = await api.post<RoomSnapshot>('/rooms', { name: 'Battle Room', maxPlayers: 8 });
+      const room = await api.post<RoomSnapshot>('/rooms', {
+        name: 'Battle Room',
+        maxPlayers: 8,
+        mode,
+      });
       navigate(`/room/${room.roomCode}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create room');
@@ -125,9 +139,11 @@ export function HomePage() {
         <div className="flex flex-col gap-2">
           <h2 className="text-[20px] font-bold">Battle Arena</h2>
           <p className="text-[14px] text-muted">
-            2–8 players · 7 rounds (2 MCQ, 3 Debug, 2 Partial Code)
+            2–8 players · {GAME_MODE_CONFIG[mode].description}
           </p>
         </div>
+
+        <ModeSelector value={mode} onChange={setMode} disabled={busy} />
 
         <button
           type="button"

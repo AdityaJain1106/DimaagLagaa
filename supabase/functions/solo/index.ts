@@ -1,8 +1,9 @@
-import { buildSource, evaluateJudgeOutput, type JudgeRunResult } from '../_shared/buildSource.ts';
+import { buildSource, evaluateJudgeOutput } from '../_shared/buildSource.ts';
 import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.ts';
+import { executeWithFallback, type SupportedLang } from '../_shared/judgeRunner.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
-import { SoloSubmitSchema } from '../_shared/validation.ts';
+import { SoloStartSchema, SoloSubmitSchema } from '../_shared/validation.ts';
 
 function secureShuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -121,6 +122,15 @@ Deno.serve(async (req) => {
     const prev = parts[parts.length - 2];
 
     if (req.method === 'POST' && sub === 'start') {
+      const rawBody = await req.json().catch(() => ({}));
+      const parsed = SoloStartSchema.safeParse(rawBody ?? {});
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid solo mode', requestId, 400, req);
+      }
+
+      const codeEnabled = Deno.env.get('CODE_ROUNDS_ENABLED') !== 'false';
+      const mode = codeEnabled ? parsed.data.mode : 'MCQ_ONLY';
+
       const { data: allQs } = await supabase
         .from('questions')
         .select('id, type, question_sets!inner(status)')
@@ -130,15 +140,29 @@ Deno.serve(async (req) => {
         return fail('INTERNAL_ERROR', 'No published questions available', requestId, 500);
       }
 
-      // Cryptographically shuffle and pick 5 questions
-      const shuffled = secureShuffle(allQs).slice(0, 5);
-      const questionIds = shuffled.map((q) => q.id);
+      const mcqs = secureShuffle(allQs.filter((q) => q.type === 'MCQ'));
+      const debugs = secureShuffle(allQs.filter((q) => q.type === 'DEBUG'));
+      const partials = secureShuffle(allQs.filter((q) => q.type === 'PARTIAL'));
+
+      let picked: typeof allQs = [];
+      if (mode === 'MCQ_ONLY') {
+        picked = mcqs.slice(0, 10);
+      } else if (mode === 'CODE_ONLY') {
+        picked = [...debugs.slice(0, 3), ...partials.slice(0, 2)];
+      } else {
+        picked = [...mcqs.slice(0, 2), ...debugs.slice(0, 3), ...partials.slice(0, 2)];
+      }
+
+      if (picked.length === 0) {
+        return fail('INTERNAL_ERROR', 'Not enough published questions for this mode', requestId, 500);
+      }
+      const questionIds = picked.map((q) => q.id);
 
       const { data: session, error } = await supabase
         .from('solo_sessions')
         .insert({
           user_id: user.id,
-          mode: 'QUICK',
+          mode,
           question_ids: questionIds,
           position: 0,
         })
@@ -204,11 +228,11 @@ Deno.serve(async (req) => {
         const codeParts = q.code?.[lang] ?? q.code?.JAVA ?? { prefix: '', suffix: '', support: '' };
         const probe = secret.code?.[lang]?.probe ?? secret.code?.JAVA?.probe ?? '';
         const nonce = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
-        const fullSource = buildSource(codeParts, answer, probe, nonce);
+        const fullSource = buildSource(codeParts, answer, probe, nonce, lang);
 
-        let runResult = await runWandbox(fullSource, lang);
+        let runResult = await executeWithFallback(fullSource, lang);
         if (runResult.internalError) {
-          runResult = await runWandbox(fullSource, lang);
+          runResult = await executeWithFallback(fullSource, lang);
         }
         const graded = evaluateJudgeOutput(runResult, secret.evaluation?.tests ?? [], nonce);
         verdict = graded.verdict;

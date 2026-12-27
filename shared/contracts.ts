@@ -53,6 +53,42 @@ export type RankTier = (typeof RANK_TIERS)[number]['name'];
 export const LanguageSchema = z.enum(['JAVA', 'CPP', 'PYTHON']);
 export type Language = z.infer<typeof LanguageSchema>;
 
+export const GameModeSchema = z.enum(['MIX', 'MCQ_ONLY', 'CODE_ONLY']);
+export type GameMode = z.infer<typeof GameModeSchema>;
+
+export const GAME_MODE_CONFIG: Record<
+  GameMode,
+  {
+    mode: GameMode;
+    label: string;
+    shortLabel: string;
+    totalRounds: 5 | 7 | 10;
+    description: string;
+  }
+> = {
+  MIX: {
+    mode: 'MIX',
+    label: 'MIX · 7Q',
+    shortLabel: 'MIX',
+    totalRounds: 7,
+    description: '2 MCQ · 3 Debug · 2 Partial (1 full set)',
+  },
+  MCQ_ONLY: {
+    mode: 'MCQ_ONLY',
+    label: 'MCQ · 10Q',
+    shortLabel: 'MCQ ONLY',
+    totalRounds: 10,
+    description: '10 rapid-fire MCQs across sets (45s each)',
+  },
+  CODE_ONLY: {
+    mode: 'CODE_ONLY',
+    label: 'CODE · 5Q',
+    shortLabel: 'CODE ONLY',
+    totalRounds: 5,
+    description: '3 Debug · 2 Partial Code across sets',
+  },
+};
+
 export const QuestionTypeSchema = z.enum(['MCQ', 'DEBUG', 'PARTIAL']);
 export type QuestionType = z.infer<typeof QuestionTypeSchema>;
 
@@ -181,7 +217,7 @@ export type VisibleTestCase = z.infer<typeof VisibleTestCaseSchema>;
 export const PublicQuestionSchema = z.object({
   id: z.string().uuid(),
   questionKey: z.string(),
-  roundNumber: z.number().int().min(1).max(TOTAL_ROUNDS),
+  roundNumber: z.number().int().min(1).max(10),
   type: QuestionTypeSchema,
   difficulty: DifficultySchema,
   topic: z.string(),
@@ -213,6 +249,7 @@ export const RoomSnapshotSchema = z.object({
   hostId: z.string().uuid(),
   visibility: RoomVisibilitySchema,
   maxPlayers: z.number().int().min(MIN_ROOM_PLAYERS).max(MAX_ROOM_PLAYERS),
+  mode: GameModeSchema.default('MIX'),
   status: RoomStatusSchema,
   expiresAt: z.string(),
   activeMatchId: z.string().uuid().nullable(),
@@ -220,10 +257,13 @@ export const RoomSnapshotSchema = z.object({
 });
 export type RoomSnapshot = z.infer<typeof RoomSnapshotSchema>;
 
-export const CreateRoomRequestSchema = z.object({
-  name: z.string().trim().min(1).max(40).default('Battle Room'),
-  maxPlayers: z.number().int().min(MIN_ROOM_PLAYERS).max(MAX_ROOM_PLAYERS).default(8),
-});
+export const CreateRoomRequestSchema = z
+  .object({
+    name: z.string().trim().min(1).max(40).default('Battle Room'),
+    maxPlayers: z.number().int().min(MIN_ROOM_PLAYERS).max(MAX_ROOM_PLAYERS).default(8),
+    mode: GameModeSchema.default('MIX'),
+  })
+  .strict();
 export type CreateRoomRequest = z.infer<typeof CreateRoomRequestSchema>;
 
 export const JoinRoomRequestSchema = z.object({
@@ -265,7 +305,7 @@ export type MySubmission = z.infer<typeof MySubmissionSchema>;
 
 export const CreateSubmissionRequestSchema = z.object({
   matchId: z.string().uuid(),
-  roundNumber: z.number().int().min(1).max(TOTAL_ROUNDS),
+  roundNumber: z.number().int().min(1).max(10),
   language: LanguageSchema,
   answer: z.string().max(MAX_CODE_LENGTH),
   clientRequestId: z.string().uuid(),
@@ -283,7 +323,7 @@ export const RoundResultSchema = z.object({
 export type RoundResult = z.infer<typeof RoundResultSchema>;
 
 export const RoundReviewDataSchema = z.object({
-  roundNumber: z.number().int().min(1).max(TOTAL_ROUNDS),
+  roundNumber: z.number().int().min(1).max(10),
   voided: z.boolean(),
   speedBonusAwarded: z.boolean(),
   speedBonusReason: z.string().nullable(),
@@ -315,9 +355,10 @@ export type MatchParticipantSnapshot = z.infer<typeof MatchParticipantSnapshotSc
 export const MatchSnapshotSchema = z.object({
   matchId: z.string().uuid(),
   roomCode: RoomCodeSchema,
+  mode: GameModeSchema.default('MIX'),
   phase: MatchPhaseSchema,
-  roundNumber: z.number().int().min(1).max(TOTAL_ROUNDS),
-  totalRounds: z.number().int().default(TOTAL_ROUNDS),
+  roundNumber: z.number().int().min(1).max(10),
+  totalRounds: z.number().int().refine((n) => n === 5 || n === 7 || n === 10).default(TOTAL_ROUNDS),
   serverNow: z.number().int(),
   phaseEndsAt: z.number().int().nullable(),
   participants: z.array(MatchParticipantSnapshotSchema),
@@ -358,9 +399,19 @@ export const SubmissionStatusEventSchema = z.object({
 export type SubmissionStatusEvent = z.infer<typeof SubmissionStatusEventSchema>;
 
 export const SubmissionResultEventSchema = MySubmissionSchema.extend({
-  roundNumber: z.number().int().min(1).max(TOTAL_ROUNDS),
+  roundNumber: z.number().int().min(1).max(10),
 });
 export type SubmissionResultEvent = z.infer<typeof SubmissionResultEventSchema>;
+
+export const SoloSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  mode: GameModeSchema,
+  position: z.number().int().nonnegative(),
+  totalQuestions: z.number().int().refine((n) => n === 5 || n === 7 || n === 10),
+  completed: z.boolean(),
+  question: PublicQuestionSchema.nullable(),
+});
+export type SoloSession = z.infer<typeof SoloSessionSchema>;
 
 export const MatchErrorEventSchema = z.object({
   code: ErrorCodeSchema,

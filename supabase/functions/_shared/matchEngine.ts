@@ -3,7 +3,7 @@ import { broadcastEvent } from './realtime.ts';
 
 const ROUND_SETTLING_SEC = 15;
 const ROUND_REVIEW_SEC = 8;
-const TOTAL_ROUNDS = 7;
+const DEFAULT_TOTAL_ROUNDS = 7;
 const DISCONNECT_GRACE_SEC = 60;
 const BASE_CORRECT_POINTS = 100;
 const MAX_SPEED_BONUS = 50;
@@ -146,9 +146,10 @@ export async function buildMatchSnapshot(
   return {
     matchId: match.id,
     roomCode: match.rooms.room_code,
+    mode: match.mode ?? 'MIX',
     phase: match.phase,
     roundNumber: match.round_number,
-    totalRounds: TOTAL_ROUNDS,
+    totalRounds: Number(match.total_rounds ?? DEFAULT_TOTAL_ROUNDS),
     serverNow: Date.now(),
     phaseEndsAt: match.phase_ends_at ? new Date(match.phase_ends_at).getTime() : null,
     participants: (participants ?? []).map((p) => ({
@@ -408,8 +409,9 @@ export async function tryAdvanceMatch(
     return true;
   }
 
+  const totalRounds = Number(match.total_rounds ?? DEFAULT_TOTAL_ROUNDS);
   if (match.phase === 'ROUND_REVIEW') {
-    if (match.round_number < TOTAL_ROUNDS) {
+    if (match.round_number < totalRounds) {
       const nextRound = match.round_number + 1;
       const { data: round } = await supabase
         .from('match_rounds')

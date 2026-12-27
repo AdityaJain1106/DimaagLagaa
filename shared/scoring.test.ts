@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CreateRoomRequestSchema,
+  GAME_MODE_CONFIG,
   PublicQuestionSchema,
   RoomCodeSchema,
   UsernameSchema,
@@ -170,5 +172,34 @@ describe('Contracts validation', () => {
     expect('referenceSolution' in parsed).toBe(false);
     expect('probe' in parsed).toBe(false);
     expect('noBug' in parsed).toBe(false);
+  });
+
+  it('defines MIX (7), MCQ_ONLY (10), and CODE_ONLY (5) game mode configs', () => {
+    expect(GAME_MODE_CONFIG.MIX.totalRounds).toBe(7);
+    expect(GAME_MODE_CONFIG.MCQ_ONLY.totalRounds).toBe(10);
+    expect(GAME_MODE_CONFIG.CODE_ONLY.totalRounds).toBe(5);
+
+    expect(CreateRoomRequestSchema.parse({}).mode).toBe('MIX');
+    expect(CreateRoomRequestSchema.parse({ mode: 'MCQ_ONLY' }).mode).toBe('MCQ_ONLY');
+    expect(CreateRoomRequestSchema.safeParse({ mode: 'INVALID' }).success).toBe(false);
+    expect(CreateRoomRequestSchema.safeParse({ mode: 'MIX', extra: 1 }).success).toBe(false);
+  });
+
+  it('scores and ranks MCQ_ONLY (10 rounds) and CODE_ONLY (5 rounds) cleanly', () => {
+    const mcqRound = scoreRound({
+      roundTimeSec: 45,
+      participants: [
+        { userId: 'u1', left: false, disconnectedSecAtClose: null, correct: true, solveMs: 15_000 },
+        { userId: 'u2', left: false, disconnectedSecAtClose: null, correct: true, solveMs: 30_000 },
+      ],
+    });
+    expect(mcqRound.speedBonusAwarded).toBe(true);
+    expect(mcqRound.results.map((r) => r.totalPoints)).toEqual([133, 116]);
+
+    const rankedCodeOnly = rankStandings([
+      { id: 'u1', username: 'p1', avatar: null, score: 540, correctCount: 5, totalSolveMs: 220_000, firstCorrectCount: 3 },
+      { id: 'u2', username: 'p2', avatar: null, score: 540, correctCount: 5, totalSolveMs: 250_000, firstCorrectCount: 2 },
+    ]);
+    expect(rankedCodeOnly.map((r) => r.id)).toEqual(['u1', 'u2']);
   });
 });
