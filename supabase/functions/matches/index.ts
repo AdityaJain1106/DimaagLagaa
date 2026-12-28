@@ -232,7 +232,16 @@ Deno.serve(async (req) => {
           .from('matches')
           .update({ phase: 'ABANDONED', phase_ends_at: null, completed_at: new Date().toISOString() })
           .eq('id', matchId);
-        await supabase.from('rooms').update({ status: 'CLOSED' }).eq('id', refreshed.room_id);
+        const { count: memberCount } = await supabase
+          .from('room_players')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('room_id', refreshed.room_id);
+        if ((memberCount ?? 0) > 0) {
+          await supabase.from('rooms').update({ status: 'WAITING' }).eq('id', refreshed.room_id);
+          await supabase.from('room_players').update({ ready: false }).eq('room_id', refreshed.room_id);
+        } else {
+          await supabase.from('rooms').update({ status: 'CLOSED' }).eq('id', refreshed.room_id);
+        }
         return ok({ matchId: null }, requestId);
       }
 

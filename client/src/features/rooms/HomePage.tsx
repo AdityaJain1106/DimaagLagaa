@@ -11,6 +11,7 @@ import {
 import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
 import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
+import { PixelBackdrop } from '@/components/PixelBackdrop';
 import { api, isBackendConfigured } from '@/lib/api';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useAuthStore } from '@/features/auth/authStore';
@@ -102,9 +103,10 @@ export function HomePage() {
 
   return (
     <div className="max-w-[760px] mx-auto px-4 py-12 flex flex-col gap-12">
+      <PixelBackdrop />
       {/* Active match rejoin banner */}
       {activeData?.matchId && (
-        <div className="card p-4 border-info flex items-center justify-between gap-4">
+        <div className="card card-pixel p-4 border-info flex items-center justify-between gap-4">
           <div>
             <p className="font-bold text-info">Match in progress</p>
             <p className="text-[14px] text-muted">You have an active 7-round battle.</p>
@@ -120,7 +122,7 @@ export function HomePage() {
       )}
 
       {/* Player XP & Tier Card */}
-      <section className="card p-6 flex items-center justify-between gap-4 flex-wrap">
+      <section className="card card-pixel p-6 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
           <PixelAvatar seed={profile.id} size={48} />
           <div>
@@ -137,9 +139,14 @@ export function HomePage() {
       </section>
 
       {/* Create & Join */}
-      <section className="card p-6 flex flex-col gap-6">
+      <section className="card card-pixel-lg p-6 flex flex-col gap-6">
         <div className="flex flex-col gap-2">
-          <h2 className="text-[20px] font-bold">Battle Arena</h2>
+          <h2
+            className="text-[24px] sm:text-[28px] text-action leading-none"
+            style={{ fontFamily: 'var(--font-display)' }}
+          >
+            BATTLE ARENA
+          </h2>
           <p className="text-[14px] text-muted">
             2–8 players · {GAME_MODE_CONFIG[mode].description}
           </p>

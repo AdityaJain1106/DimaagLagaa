@@ -55,6 +55,13 @@ export const ReadyRoomSchema = z
   })
   .strict();
 
+export const UpdateRoomModeSchema = z
+  .object({
+    roomCode: RoomCodeStr,
+    mode: GameModeEnum,
+  })
+  .strict();
+
 export const CreateSubmissionSchema = z
   .object({
     matchId: z.string().uuid(),

@@ -78,7 +78,17 @@ Deno.serve(async (req) => {
         });
         if (okAbandon) {
           abandoned++;
-          await supabase.from('rooms').update({ status: 'CLOSED' }).eq('id', lm.room_id);
+          const { count: memberCount } = await supabase
+            .from('room_players')
+            .select('user_id', { count: 'exact', head: true })
+            .eq('room_id', lm.room_id);
+
+          if ((memberCount ?? 0) > 0) {
+            await supabase.from('rooms').update({ status: 'WAITING' }).eq('id', lm.room_id);
+            await supabase.from('room_players').update({ ready: false }).eq('room_id', lm.room_id);
+          } else {
+            await supabase.from('rooms').update({ status: 'CLOSED' }).eq('id', lm.room_id);
+          }
           await broadcastMatchSnapshots(supabase, lm.id);
         }
       }

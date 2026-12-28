@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { GAME_MODE_CONFIG, type GameMode } from '@shared/contracts';
 import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
+import { PixelBackdrop } from '@/components/PixelBackdrop';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -38,7 +39,8 @@ export function SoloHomePage() {
 
   return (
     <div className="max-w-[760px] mx-auto px-4 py-12 flex flex-col gap-8">
-      <section className="card p-6 flex items-center justify-between gap-4 flex-wrap">
+      <PixelBackdrop />
+      <section className="card card-pixel p-6 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
           <PixelAvatar seed={profile.id} size={48} />
           <div>
@@ -54,7 +56,7 @@ export function SoloHomePage() {
         </div>
       </section>
 
-      <section className="card p-6 flex flex-col gap-6">
+      <section className="card card-pixel-lg p-6 flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h1
             className="text-[28px] sm:text-[32px] text-info leading-none"

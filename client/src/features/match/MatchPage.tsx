@@ -16,6 +16,7 @@ import {
 } from '@shared/fixtures';
 import { CodeEditor } from '@/components/CodeEditor';
 import { PixelAvatar } from '@/components/PixelAvatar';
+import { PixelBackdrop } from '@/components/PixelBackdrop';
 import { TimerDisplay } from '@/components/TimerDisplay';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, ApiRequestError, isBackendConfigured } from '@/lib/api';
@@ -579,7 +580,8 @@ export function MatchPage() {
       {/* MATCH_COMPLETE / ABANDONED */}
       {(snapshot.phase === 'MATCH_COMPLETE' || snapshot.phase === 'ABANDONED') && (
         <div className="flex flex-col gap-8">
-          <div className="card p-8 text-center flex flex-col items-center gap-4">
+          {snapshot.phase === 'MATCH_COMPLETE' && <PixelBackdrop />}
+          <div className={`card p-8 text-center flex flex-col items-center gap-4 ${snapshot.phase === 'MATCH_COMPLETE' ? 'card-pixel-lg' : ''}`}>
             <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
               {GAME_MODE_CONFIG[snapshot.mode ?? 'MIX'].label}
             </span>
@@ -616,12 +618,30 @@ export function MatchPage() {
               </div>
             )}
 
+            <div className="flex flex-wrap items-center justify-center gap-3 mt-4">
+              {snapshot.roomCode && (
+                <button
+                  type="button"
+                  className="btn border-info text-info hover:bg-raised"
+                  onClick={() => navigate(`/room/${snapshot.roomCode}`)}
+                >
+                  Return to Lobby
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-main"
+                onClick={() => navigate('/arena')}
+              >
+                Play again
+              </button>
+            </div>
             <button
               type="button"
-              className="btn btn-main mt-4"
+              className="text-[13px] text-muted hover:text-info underline bg-transparent border-0 cursor-pointer"
               onClick={() => navigate('/arena')}
             >
-              Play again
+              Back to Arena Home
             </button>
           </div>
 

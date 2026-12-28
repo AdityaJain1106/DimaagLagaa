@@ -4,11 +4,14 @@ import { Check, Copy } from 'lucide-react';
 import {
   GAME_MODE_CONFIG,
   MIN_ROOM_PLAYERS,
+  type GameMode,
   type MatchSnapshot,
   type RoomSnapshot,
 } from '@shared/contracts';
 import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
+import { ModeSelector } from '@/components/ModeSelector';
 import { PixelAvatar } from '@/components/PixelAvatar';
+import { PixelBackdrop } from '@/components/PixelBackdrop';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -106,6 +109,27 @@ export function LobbyPage() {
     }
   };
 
+  const handleChangeMode = async (nextMode: GameMode) => {
+    if (!room || !isHost || nextMode === room.mode) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (fixtureMode || !isBackendConfigured) {
+        setRoom({ ...room, mode: nextMode });
+        return;
+      }
+      const updated = await api.post<RoomSnapshot>('/rooms/mode', {
+        roomCode: room.roomCode,
+        mode: nextMode,
+      });
+      setRoom(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change mode');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleStart = async () => {
     if (!room) return;
     setBusy(true);
@@ -158,8 +182,9 @@ export function LobbyPage() {
 
   return (
     <div className="max-w-[900px] mx-auto px-4 py-10 flex flex-col gap-8">
+      <PixelBackdrop />
       {/* Room code header */}
-      <div className="card p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="card card-pixel-lg p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
             <span className="text-[14px] text-muted uppercase tracking-wider">Room code</span>
@@ -185,12 +210,31 @@ export function LobbyPage() {
         </div>
       </div>
 
+      {/* Host Mode Switcher */}
+      {isHost && room.status === 'WAITING' && (
+        <div className="card card-pixel p-5 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[14px] font-bold text-muted uppercase tracking-wider">
+              Match Mode (Host)
+            </span>
+            <span className="text-[13px] text-info font-bold">
+              {GAME_MODE_CONFIG[room.mode ?? 'MIX'].description}
+            </span>
+          </div>
+          <ModeSelector
+            value={room.mode ?? 'MIX'}
+            onChange={(m) => void handleChangeMode(m)}
+            disabled={busy}
+          />
+        </div>
+      )}
+
       {/* Player grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {room.players.map((p) => (
           <div
             key={p.id}
-            className={`card p-4 flex items-center justify-between gap-4 ${
+            className={`card card-pixel p-4 flex items-center justify-between gap-4 ${
               p.id === profile?.id ? 'border-info' : ''
             }`}
           >

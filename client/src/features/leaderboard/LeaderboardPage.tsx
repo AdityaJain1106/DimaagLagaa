@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { LeaderboardPeriod, LeaderboardResponse } from '@shared/contracts';
 import { FIXTURE_USERS } from '@shared/fixtures';
 import { PixelAvatar } from '@/components/PixelAvatar';
+import { PixelBackdrop } from '@/components/PixelBackdrop';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -44,15 +45,23 @@ export function LeaderboardPage() {
 
   return (
     <div className="max-w-[900px] mx-auto px-4 py-10 flex flex-col gap-6">
+      <PixelBackdrop />
       <div className="flex items-center justify-between flex-wrap gap-4">
-        <h1 className="text-[20px] font-bold">Leaderboard</h1>
+        <h1
+          className="text-[28px] sm:text-[32px] text-info leading-none"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          LEADERBOARD
+        </h1>
         <div className="flex gap-2">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               className={`btn py-2 px-4 text-[14px] ${
-                period === t.id ? 'border-info text-info bg-raised' : ''
+                period === t.id
+                  ? 'border-info text-info bg-raised'
+                  : 'border-line text-muted hover:text-ink'
               }`}
               onClick={() => setPeriod(t.id)}
             >
@@ -62,7 +71,7 @@ export function LeaderboardPage() {
         </div>
       </div>
 
-      <div className="card overflow-x-auto">
+      <div className="card card-pixel-lg overflow-x-auto">
         {isLoading ? (
           <div className="p-6 text-muted">Loading leaderboard...</div>
         ) : (

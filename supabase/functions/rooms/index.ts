@@ -3,7 +3,12 @@ import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.
 import { broadcastEvent } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
-import { CreateRoomSchema, ReadyRoomSchema, RoomCodeBodySchema } from '../_shared/validation.ts';
+import {
+  CreateRoomSchema,
+  ReadyRoomSchema,
+  RoomCodeBodySchema,
+  UpdateRoomModeSchema,
+} from '../_shared/validation.ts';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -39,6 +44,15 @@ async function buildRoomSnapshot(supabase: SupabaseClient, roomId: string) {
     .not('phase', 'in', '("MATCH_COMPLETE","ABANDONED")')
     .maybeSingle();
 
+  let effectiveStatus = room.status;
+  let effectivePlayers = players ?? [];
+  if (!liveMatch && room.status === 'IN_MATCH') {
+    effectiveStatus = 'WAITING';
+    await supabase.from('rooms').update({ status: 'WAITING' }).eq('id', roomId);
+    await supabase.from('room_players').update({ ready: false }).eq('room_id', roomId);
+    effectivePlayers = effectivePlayers.map((p) => ({ ...p, ready: false }));
+  }
+
   return {
     id: room.id,
     roomCode: room.room_code,
@@ -47,10 +61,10 @@ async function buildRoomSnapshot(supabase: SupabaseClient, roomId: string) {
     visibility: room.visibility,
     maxPlayers: room.max_players,
     mode: room.mode ?? 'MIX',
-    status: room.status,
+    status: effectiveStatus,
     expiresAt: room.expires_at,
     activeMatchId: liveMatch?.id ?? null,
-    players: (players ?? []).map((p) => ({
+    players: effectivePlayers.map((p) => ({
       id: p.users.id,
       username: p.users.username,
       avatar: p.users.avatar,
@@ -205,6 +219,37 @@ Deno.serve(async (req) => {
       const snapshot = await buildRoomSnapshot(supabase, room.id);
       await broadcastEvent(`room:${snapshot.roomCode}`, 'room:state', snapshot);
       return ok(snapshot, requestId);
+    }
+
+    if (req.method === 'POST' && sub === 'mode') {
+      const rawBody = await req.json().catch(() => null);
+      const parsed = UpdateRoomModeSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', 'Invalid mode payload', requestId, 400, req);
+      }
+      const { roomCode: code } = parsed.data;
+      const codeEnabled = Deno.env.get('CODE_ROUNDS_ENABLED') !== 'false';
+      const nextMode = codeEnabled ? parsed.data.mode : 'MCQ_ONLY';
+
+      const { data: room } = await supabase
+        .from('rooms')
+        .select('*')
+        .eq('room_code', code)
+        .maybeSingle();
+
+      if (!room) return fail('NOT_FOUND', 'Room not found', requestId, 404, req);
+      if (room.host_id !== user.id) {
+        return fail('FORBIDDEN', 'Only the host can change the game mode', requestId, 403, req);
+      }
+      if (room.status !== 'WAITING') {
+        return fail('CONFLICT', 'Cannot change mode while match is in progress', requestId, 409, req);
+      }
+
+      await supabase.from('rooms').update({ mode: nextMode }).eq('id', room.id);
+
+      const snapshot = await buildRoomSnapshot(supabase, room.id);
+      await broadcastEvent(`room:${snapshot.roomCode}`, 'room:state', snapshot);
+      return ok(snapshot, requestId, 200, req);
     }
 
     if (req.method === 'POST' && sub === 'leave' && prev) {

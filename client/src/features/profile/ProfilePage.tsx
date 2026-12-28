@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UsernameSchema, type Language, type UserProfile } from '@shared/contracts';
 import { PixelAvatar } from '@/components/PixelAvatar';
+import { PixelBackdrop } from '@/components/PixelBackdrop';
 import { useAuthStore } from '@/features/auth/authStore';
 import { api, isBackendConfigured } from '@/lib/api';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -48,7 +49,8 @@ export function ProfilePage() {
           navigate(`/u/${res.profile.username}`, { replace: true });
         }
       }
-      setMessage('Profile updated.');
+      setMessage('✓ Saved');
+      window.setTimeout(() => setMessage(null), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile');
     } finally {
@@ -58,7 +60,8 @@ export function ProfilePage() {
 
   return (
     <div className="max-w-[640px] mx-auto px-4 py-10 flex flex-col gap-6">
-      <div className="card p-6 flex items-center gap-4">
+      <PixelBackdrop />
+      <div className="card card-pixel p-6 flex items-center gap-4">
         <PixelAvatar seed={profile.id} size={56} />
         <div>
           <div className="text-[20px] font-bold">{profile.username}</div>
@@ -69,14 +72,14 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="card p-6 flex flex-col gap-4">
+      <form onSubmit={handleSave} className="card card-pixel-lg p-6 flex flex-col gap-4">
         <div className="flex flex-col gap-2">
           <label className="text-[14px] font-bold text-muted uppercase">Username</label>
           <input
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value.toLowerCase())}
-            className="px-3 py-2 bg-surface border border-line rounded-[2px] text-ink"
+            className="px-3 py-2 bg-surface border border-line rounded-[2px] text-ink focus:border-info"
           />
           <span className="text-[12px] text-muted">
             3–20 lowercase letters, numbers, or underscores.
@@ -88,7 +91,7 @@ export function ProfilePage() {
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as Language)}
-            className="px-3 py-2 bg-surface border border-line rounded-[2px] text-ink"
+            className="px-3 py-2 bg-surface border border-line rounded-[2px] text-ink focus:border-info"
           >
             <option value="JAVA">Java</option>
             <option value="CPP">C++</option>
@@ -97,10 +100,12 @@ export function ProfilePage() {
         </div>
 
         {error && <p className="text-[14px] text-wrong">{error}</p>}
-        {message && <p className="text-[14px] text-correct">{message}</p>}
-        <button type="submit" className="btn btn-main w-fit" disabled={busy}>
-          {busy ? 'Saving...' : 'Save profile'}
-        </button>
+        <div className="flex items-center gap-4 flex-wrap">
+          <button type="submit" className="btn btn-main w-fit" disabled={busy}>
+            {busy ? 'Saving...' : 'Save profile'}
+          </button>
+          {message && <span className="text-[14px] font-bold text-correct">{message}</span>}
+        </div>
       </form>
     </div>
   );

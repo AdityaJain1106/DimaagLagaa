@@ -478,7 +478,15 @@ export async function tryAdvanceMatch(
         });
       }
 
-      await supabase.from('rooms').update({ status: 'CLOSED' }).eq('id', match.room_id);
+      const nextExpiry = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+      await supabase
+        .from('rooms')
+        .update({ status: 'WAITING', expires_at: nextExpiry })
+        .eq('id', match.room_id);
+      await supabase
+        .from('room_players')
+        .update({ ready: false })
+        .eq('room_id', match.room_id);
       await broadcastMatchSnapshots(supabase, matchId);
       return true;
     }
