@@ -122,7 +122,7 @@ export function HomePage() {
       )}
 
       {/* Player XP & Tier Card */}
-      <section className="card card-pixel p-6 flex items-center justify-between gap-4 flex-wrap">
+      <section className="card card-pixel p-4 sm:p-6 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
           <PixelAvatar seed={profile.id} size={48} />
           <div>
@@ -139,7 +139,7 @@ export function HomePage() {
       </section>
 
       {/* Create & Join */}
-      <section className="card card-pixel-lg p-6 flex flex-col gap-6">
+      <section className="card card-pixel-lg p-4 sm:p-6 flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h2
             className="text-[24px] sm:text-[28px] text-action leading-none"
@@ -167,8 +167,8 @@ export function HomePage() {
           <label className="text-[14px] font-bold text-muted uppercase tracking-wider">
             Join with 6-character code
           </label>
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="grid grid-cols-6 gap-1.5 sm:gap-2 w-full sm:w-auto">
               {codeChars.map((ch, idx) => (
                 <input
                   key={idx}
@@ -182,13 +182,13 @@ export function HomePage() {
                   onChange={(e) => handleBoxChange(idx, e.target.value)}
                   onKeyDown={(e) => handleBoxKeyDown(idx, e)}
                   aria-label={`Room code character ${idx + 1}`}
-                  className="w-11 h-12 text-center text-[20px] font-bold bg-surface border border-line rounded-[2px] text-ink uppercase focus:border-info"
+                  className="min-w-0 w-full aspect-square max-w-[48px] sm:w-11 sm:h-12 sm:aspect-auto text-center text-[18px] sm:text-[20px] font-bold bg-surface border border-line rounded-[2px] text-ink uppercase focus:border-info"
                 />
               ))}
             </div>
             <button
               type="button"
-              className="btn"
+              className="btn w-full sm:w-auto"
               disabled={busy || codeChars.some((c) => !c)}
               onClick={() => void handleJoin()}
             >

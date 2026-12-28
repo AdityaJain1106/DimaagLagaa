@@ -20,6 +20,12 @@
   --radius-card: 4px;
 }
 
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   background: var(--color-canvas);
   color: var(--color-ink);

@@ -9,7 +9,7 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 
 export function ProfilePage() {
   const navigate = useNavigate();
-  const { profile, fixtureMode, refreshProfile } = useAuthStore();
+  const { profile, fixtureMode, refreshProfile, logout } = useAuthStore();
   usePageTitle(profile?.username ?? 'Profile');
   const [username, setUsername] = useState(profile?.username ?? '');
   const [language, setLanguage] = useState<Language>(profile?.selectedLanguage ?? 'JAVA');
@@ -107,6 +107,12 @@ export function ProfilePage() {
           {message && <span className="text-[14px] font-bold text-correct">{message}</span>}
         </div>
       </form>
+
+      <div className="md:hidden">
+        <button type="button" className="btn w-full" onClick={() => void logout()}>
+          Sign out
+        </button>
+      </div>
     </div>
   );
 }
