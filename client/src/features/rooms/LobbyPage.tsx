@@ -198,13 +198,13 @@ export function LobbyPage() {
 
   const handleLeave = async () => {
     if (!room) {
-      navigate('/arena');
+      navigate('/play');
       return;
     }
     if (!fixtureMode && isBackendConfigured) {
       await api.post(`/rooms/${room.roomCode}/leave`).catch(() => {});
     }
-    navigate('/arena');
+    navigate('/play');
   };
 
   if (error && !room) {
@@ -212,8 +212,8 @@ export function LobbyPage() {
       <div className="max-w-[760px] mx-auto px-4 py-12 flex flex-col gap-4">
         <PixelBackdrop />
         <div className="card card-pixel p-6 border-wrong text-wrong">{error}</div>
-        <button type="button" className="btn w-fit" onClick={() => navigate('/arena')}>
-          Back to Arena
+        <button type="button" className="btn w-fit" onClick={() => navigate('/play')}>
+          Back to Play Lobby
         </button>
       </div>
     );

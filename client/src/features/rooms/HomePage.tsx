@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   GAME_MODE_CONFIG,
@@ -47,11 +47,29 @@ const PRIMARY_MODES: Array<{
   },
 ];
 
+function parsePlayModeParam(raw: string | null): PrimaryPlayMode | null {
+  const val = raw?.trim().toLowerCase();
+  if (val === 'solo') return 'SOLO';
+  if (val === 'championship' || val === 'champ') return 'CHAMPIONSHIP';
+  if (val === 'arena') return 'ARENA';
+  return null;
+}
+
 export function HomePage() {
-  usePageTitle('Arena');
+  usePageTitle('Play');
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { profile, fixtureMode } = useAuthStore();
-  const [playMode, setPlayMode] = useState<PrimaryPlayMode>('ARENA');
+  const [playMode, setPlayMode] = useState<PrimaryPlayMode>(
+    () => parsePlayModeParam(searchParams.get('mode')) ?? 'ARENA'
+  );
+
+  useEffect(() => {
+    const parsed = parsePlayModeParam(searchParams.get('mode'));
+    if (parsed) {
+      setPlayMode(parsed);
+    }
+  }, [searchParams]);
   const [mode, setMode] = useState<GameMode>(CODE_ROUNDS_ENABLED ? 'MIX' : 'MCQ_ONLY');
   const [openMenu, setOpenMenu] = useState<OpenMenuId>(null);
   const [codeChars, setCodeChars] = useState<string[]>(Array(ROOM_CODE_LENGTH).fill(''));

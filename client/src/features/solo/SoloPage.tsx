@@ -122,7 +122,7 @@ export function SoloPage() {
   const handleNext = async () => {
     if (!snapshot) return;
     if (fixtureMode || !isBackendConfigured) {
-      navigate('/');
+      navigate('/play?mode=solo');
       return;
     }
     const nextSnap = await api.post<SoloSnapshot>(`/solo/${snapshot.sessionId}/next`);
@@ -131,7 +131,7 @@ export function SoloPage() {
 
   const handlePlayAgain = async () => {
     if (fixtureMode || !isBackendConfigured) {
-      navigate('/solo');
+      navigate('/play?mode=solo');
       return;
     }
     const modeParam =
@@ -147,8 +147,8 @@ export function SoloPage() {
     return (
       <div className="max-w-[900px] mx-auto px-4 py-12 flex flex-col gap-4">
         <div className="card p-6 border-wrong text-wrong">{error}</div>
-        <button type="button" className="btn w-fit" onClick={() => navigate('/')}>
-          Back to Home
+        <button type="button" className="btn w-fit" onClick={() => navigate('/play?mode=solo')}>
+          Back to Play Lobby
         </button>
       </div>
     );
@@ -178,8 +178,8 @@ export function SoloPage() {
             <button type="button" className="btn btn-main" onClick={handlePlayAgain}>
               Play again
             </button>
-            <button type="button" className="btn" onClick={() => navigate('/arena')}>
-              Back to Arena
+            <button type="button" className="btn" onClick={() => navigate('/play?mode=solo')}>
+              Back to Play Lobby
             </button>
           </div>
         </div>
@@ -212,7 +212,7 @@ export function SoloPage() {
           <span className="text-[14px] font-bold text-correct tabular-nums">
             Run XP: +{sessionXp}
           </span>
-          <button type="button" className="btn py-1.5 px-3 text-[13px]" onClick={() => navigate('/solo')}>
+          <button type="button" className="btn py-1.5 px-3 text-[13px]" onClick={() => navigate('/play?mode=solo')}>
             Exit
           </button>
         </div>

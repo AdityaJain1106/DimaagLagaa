@@ -446,7 +446,7 @@ export function MatchPage() {
                 if (!fixtureMode && isBackendConfigured) {
                   await api.post(`/matches/${snapshot.matchId}/leave`).catch(() => {});
                 }
-                navigate('/arena');
+                navigate('/play');
               }}
             >
               Leave
@@ -829,7 +829,7 @@ export function MatchPage() {
               <button
                 type="button"
                 className="btn btn-main"
-                onClick={() => navigate('/arena')}
+                onClick={() => navigate('/play')}
               >
                 Play again
               </button>
@@ -837,9 +837,9 @@ export function MatchPage() {
             <button
               type="button"
               className="text-[13px] text-muted hover:text-info underline bg-transparent border-0 cursor-pointer"
-              onClick={() => navigate('/arena')}
+              onClick={() => navigate('/play')}
             >
-              Back to Arena Home
+              Back to Play Lobby
             </button>
           </div>
 

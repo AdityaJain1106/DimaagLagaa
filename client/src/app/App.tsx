@@ -12,9 +12,6 @@ const LobbyPage = lazy(() =>
 const MatchPage = lazy(() =>
   import('@/features/match/MatchPage').then((m) => ({ default: m.MatchPage }))
 );
-const SoloHomePage = lazy(() =>
-  import('@/features/solo/SoloHomePage').then((m) => ({ default: m.SoloHomePage }))
-);
 const SoloPage = lazy(() =>
   import('@/features/solo/SoloPage').then((m) => ({ default: m.SoloPage }))
 );
@@ -77,10 +74,11 @@ export function App() {
                 </ProtectedRoute>
               }
             >
-              <Route path="/arena" element={<HomePage />} />
+              <Route path="/play" element={<HomePage />} />
+              <Route path="/arena" element={<Navigate to="/play" replace />} />
               <Route path="/room/:code" element={<LobbyPage />} />
               <Route path="/match/:id" element={<MatchPage />} />
-              <Route path="/solo" element={<SoloHomePage />} />
+              <Route path="/solo" element={<Navigate to="/play?mode=solo" replace />} />
               <Route path="/solo/:id" element={<SoloPage />} />
               <Route path="/weekly" element={<WeeklyPage />} />
               <Route path="/weekly/:slug" element={<WeeklyChallengePage />} />

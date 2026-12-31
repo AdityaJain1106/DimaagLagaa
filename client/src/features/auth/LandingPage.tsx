@@ -136,7 +136,7 @@ export function LandingPage() {
     setLocalError(null);
     try {
       await signInWithGoogle();
-      navigate('/arena');
+      navigate('/play');
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Sign-in failed');
     } finally {
@@ -274,7 +274,7 @@ export function LandingPage() {
                 <button
                   type="button"
                   className="btn btn-main landing-cta-breathe active:translate-y-0.5"
-                  onClick={() => navigate('/arena')}
+                  onClick={() => navigate('/play')}
                 >
                   Play Now ({profile.username})
                 </button>
@@ -295,7 +295,7 @@ export function LandingPage() {
                   className="btn text-[14px]"
                   onClick={() => {
                     enterFixturePreview();
-                    navigate('/arena');
+                    navigate('/play');
                   }}
                 >
                   Preview UI with Local Fixtures

@@ -16,13 +16,13 @@ export function Layout() {
   const mobileTabs = profile
     ? [
         {
-          to: '/arena',
+          to: '/play',
           label: 'Play',
           icon: Swords,
           active:
-            location.pathname === '/arena' ||
+            location.pathname === '/play' ||
             location.pathname.startsWith('/room') ||
-            location.pathname === '/solo',
+            location.pathname.startsWith('/solo'),
         },
         {
           to: '/weekly',
@@ -51,7 +51,7 @@ export function Layout() {
         {/* Mobile Slim Top Header (< md) */}
         <div className="md:hidden w-full h-14 px-4 flex items-center justify-between gap-3">
           <Link
-            to="/arena"
+            to="/play"
             className="text-[18px] text-ink tracking-wider no-underline truncate"
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -70,7 +70,7 @@ export function Layout() {
         {/* Desktop Navbar (>= md) — unchanged */}
         <div className="hidden md:flex max-w-[1100px] mx-auto px-4 py-3 items-center justify-between gap-4 flex-wrap">
           <Link
-            to="/arena"
+            to="/play"
             className="text-[20px] sm:text-[24px] text-ink tracking-wider no-underline"
             style={{ fontFamily: 'var(--font-display)' }}
           >
@@ -80,11 +80,11 @@ export function Layout() {
           {profile && (
             <nav className="flex items-center gap-4 text-[14px] flex-wrap">
               <Link
-                to="/arena"
+                to="/play"
                 className={`no-underline hover:text-info ${
-                  location.pathname === '/arena' ||
+                  location.pathname === '/play' ||
                   location.pathname.startsWith('/room') ||
-                  location.pathname === '/solo'
+                  location.pathname.startsWith('/solo')
                     ? 'text-info font-bold'
                     : 'text-ink'
                 }`}
