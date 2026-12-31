@@ -17,6 +17,7 @@ interface LobbyDropdownProps<T extends string> {
   disabled?: boolean;
   locked?: boolean;
   displayTitle?: boolean;
+  direction?: 'down' | 'up';
 }
 
 export function LobbyDropdown<T extends string>({
@@ -30,6 +31,7 @@ export function LobbyDropdown<T extends string>({
   disabled = false,
   locked = false,
   displayTitle = false,
+  direction = 'down',
 }: LobbyDropdownProps<T>) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const selected = options.find((o) => o.value === value) ?? options[0]!;
@@ -103,7 +105,9 @@ export function LobbyDropdown<T extends string>({
         <div
           role="listbox"
           aria-label={label}
-          className="absolute left-0 right-0 top-full mt-1 z-30 bg-surface border border-info card-pixel rounded-[2px] py-1"
+          className={`absolute left-0 right-0 z-30 bg-surface border border-info card-pixel rounded-[2px] py-1 ${
+            direction === 'up' ? 'bottom-full mb-1' : 'top-full mt-1'
+          }`}
         >
           {options.map((opt) => {
             const active = opt.value === value;

@@ -431,6 +431,30 @@ export const LeaderboardResponseSchema = z.object({
 });
 export type LeaderboardResponse = z.infer<typeof LeaderboardResponseSchema>;
 
+export const ActivityBreakdownSchema = z.object({
+  solo: z.number().int().nonnegative(),
+  arena: z.number().int().nonnegative(),
+  championship: z.number().int().nonnegative(),
+  boss: z.number().int().nonnegative(),
+});
+export type ActivityBreakdown = z.infer<typeof ActivityBreakdownSchema>;
+
+export const ActivityDaySchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  count: z.number().int().nonnegative(),
+  breakdown: ActivityBreakdownSchema,
+});
+export type ActivityDay = z.infer<typeof ActivityDaySchema>;
+
+export const ActivityHeatmapSchema = z.object({
+  days: z.array(ActivityDaySchema),
+  currentStreak: z.number().int().nonnegative(),
+  longestStreak: z.number().int().nonnegative(),
+  activeDays: z.number().int().nonnegative(),
+  totalActivities: z.number().int().nonnegative(),
+});
+export type ActivityHeatmap = z.infer<typeof ActivityHeatmapSchema>;
+
 // ============================================================================
 // Realtime Event Payloads
 // ============================================================================

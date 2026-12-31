@@ -38,6 +38,36 @@ Deno.serve(async (req) => {
     const supabase = getSupabaseAdmin();
     const user = await verifyFirebaseAndUpsertUser(req, supabase);
 
+    const url = new URL(req.url);
+    const isActivity = url.pathname.split('/').filter(Boolean).pop() === 'activity';
+
+    if (req.method === 'GET' && isActivity) {
+      let targetUserId = user.id;
+      const requestedUsername = url.searchParams.get('username')?.trim().toLowerCase();
+      if (requestedUsername && requestedUsername !== user.username) {
+        const { data: targetUser } = await supabase
+          .from('users')
+          .select('id')
+          .eq('username', requestedUsername)
+          .maybeSingle();
+        if (!targetUser) {
+          return fail('NOT_FOUND', 'User not found', requestId, 404, req);
+        }
+        targetUserId = targetUser.id;
+      }
+
+      const { data: heatmap, error: heatErr } = await supabase.rpc('get_user_activity_heatmap', {
+        p_user_id: targetUserId,
+        p_days: 182,
+      });
+
+      if (heatErr || !heatmap) {
+        return fail('INTERNAL_ERROR', heatErr?.message ?? 'Failed to load activity heatmap', requestId, 500, req);
+      }
+
+      return ok(heatmap, requestId, 200, req);
+    }
+
     if (req.method === 'GET') {
       const realtimeToken = await mintRealtimeToken(user.id);
       return ok({ profile: toUserProfile(user as unknown as Record<string, unknown>), realtimeToken }, requestId);
