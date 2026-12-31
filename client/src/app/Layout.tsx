@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { Flame, Swords, Trophy, User, Zap } from 'lucide-react';
+import { Flame, Swords, Trophy, User } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/authStore';
 
 export function Layout() {
@@ -17,15 +17,12 @@ export function Layout() {
     ? [
         {
           to: '/arena',
-          label: 'Arena',
+          label: 'Play',
           icon: Swords,
-          active: location.pathname === '/arena' || location.pathname.startsWith('/room'),
-        },
-        {
-          to: '/solo',
-          label: 'Solo',
-          icon: Zap,
-          active: location.pathname.startsWith('/solo'),
+          active:
+            location.pathname === '/arena' ||
+            location.pathname.startsWith('/room') ||
+            location.pathname === '/solo',
         },
         {
           to: '/weekly',
@@ -83,12 +80,16 @@ export function Layout() {
           {profile && (
             <nav className="flex items-center gap-4 text-[14px] flex-wrap">
               <Link
-                to="/solo"
+                to="/arena"
                 className={`no-underline hover:text-info ${
-                  location.pathname.startsWith('/solo') ? 'text-info font-bold' : 'text-ink'
+                  location.pathname === '/arena' ||
+                  location.pathname.startsWith('/room') ||
+                  location.pathname === '/solo'
+                    ? 'text-info font-bold'
+                    : 'text-ink'
                 }`}
               >
-                Solo Play
+                Play
               </Link>
               <Link
                 to="/weekly"
@@ -97,16 +98,6 @@ export function Layout() {
                 }`}
               >
                 Weekly Boss
-              </Link>
-              <Link
-                to="/arena"
-                className={`no-underline hover:text-info ${
-                  location.pathname === '/arena' || location.pathname.startsWith('/room')
-                    ? 'text-info font-bold'
-                    : 'text-ink'
-                }`}
-              >
-                Arena
               </Link>
               <Link
                 to="/leaderboard"
@@ -142,7 +133,7 @@ export function Layout() {
           aria-label="Mobile navigation"
           className="md:hidden fixed bottom-0 inset-x-0 w-full z-40 bg-surface border-t border-line pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="grid grid-cols-5 h-16">
+          <div className="grid grid-cols-4 h-16">
             {mobileTabs.map((tab) => {
               const Icon = tab.icon;
               return (
