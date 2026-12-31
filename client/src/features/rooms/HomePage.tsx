@@ -496,24 +496,7 @@ export function HomePage() {
           />
         </div>
 
-        {/* 2. Compact Horizontal Player Card */}
-        <section className="card card-pixel p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <PixelAvatar seed={profile.id} size={44} />
-            <div className="min-w-0">
-              <div className="text-[16px] font-bold text-ink truncate">{profile.username}</div>
-              <div className="text-[12px] text-muted">
-                <span className="text-info font-bold">{profile.tier}</span> · {profile.selectedLanguage}
-              </div>
-            </div>
-          </div>
-          <div className="text-right shrink-0">
-            <div className="text-[18px] font-bold text-action tabular-nums">{profile.totalXp} XP</div>
-            <div className="text-[12px] text-muted">{profile.streak}d</div>
-          </div>
-        </section>
-
-        {/* Stage summary: Run Preview (SOLO) or Seat Summary (ARENA / CHAMP) */}
+        {/* 2. Stage summary: Run Preview (SOLO) or Seat Summary (ARENA / CHAMP) */}
         {playMode === 'SOLO' ? (
           <section className="card card-pixel p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
@@ -602,6 +585,23 @@ export function HomePage() {
         )}
 
         {error && <p className="text-[14px] text-wrong">{error}</p>}
+
+        {/* 5. Compact Horizontal Player Card */}
+        <section className="card card-pixel p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <PixelAvatar seed={profile.id} size={44} />
+            <div className="min-w-0">
+              <div className="text-[16px] font-bold text-ink truncate">{profile.username}</div>
+              <div className="text-[12px] text-muted">
+                <span className="text-info font-bold">{profile.tier}</span> · {profile.selectedLanguage}
+              </div>
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-[18px] font-bold text-action tabular-nums">{profile.totalXp} XP</div>
+            <div className="text-[12px] text-muted">{profile.streak}d</div>
+          </div>
+        </section>
 
         {fixtureMode && (
           <button
