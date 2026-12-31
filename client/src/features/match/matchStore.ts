@@ -56,6 +56,7 @@ export const useMatchStore = create<MatchState>((set, get) => ({
       solveMs: result.solveMs,
       message: result.message,
       testResults: result.testResults,
+      cooldownUntil: result.cooldownUntil ?? null,
     };
     set({
       snapshot: {

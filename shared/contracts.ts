@@ -56,6 +56,19 @@ export type Language = z.infer<typeof LanguageSchema>;
 export const GameModeSchema = z.enum(['MIX', 'MCQ_ONLY', 'CODE_ONLY']);
 export type GameMode = z.infer<typeof GameModeSchema>;
 
+export const RoomFormatSchema = z.enum(['STANDARD', 'CHAMPIONSHIP']);
+export type RoomFormat = z.infer<typeof RoomFormatSchema>;
+
+export const ChampionshipStatusSchema = z.enum(['ACTIVE', 'QUALIFIED', 'ELIMINATED', 'CHAMPION']);
+export type ChampionshipStatus = z.infer<typeof ChampionshipStatusSchema>;
+
+export const ChampionshipStageSchema = z.enum(['QF', 'SF', 'FINAL']);
+export type ChampionshipStage = z.infer<typeof ChampionshipStageSchema>;
+
+export const CHAMPIONSHIP_WIN_XP = 100;
+export const CHAMPIONSHIP_RUNNER_UP_XP = 40;
+export const CHAMPIONSHIP_MCQ_COOLDOWN_MS = 5000;
+
 export const GAME_MODE_CONFIG: Record<
   GameMode,
   {
@@ -249,6 +262,7 @@ export const RoomSnapshotSchema = z.object({
   hostId: z.string().uuid(),
   visibility: RoomVisibilitySchema,
   maxPlayers: z.number().int().min(MIN_ROOM_PLAYERS).max(MAX_ROOM_PLAYERS),
+  format: RoomFormatSchema.default('STANDARD'),
   mode: GameModeSchema.default('MIX'),
   status: RoomStatusSchema,
   expiresAt: z.string(),
@@ -261,6 +275,7 @@ export const CreateRoomRequestSchema = z
   .object({
     name: z.string().trim().min(1).max(40).default('Battle Room'),
     maxPlayers: z.number().int().min(MIN_ROOM_PLAYERS).max(MAX_ROOM_PLAYERS).default(8),
+    format: RoomFormatSchema.default('STANDARD'),
     mode: GameModeSchema.default('MIX'),
   })
   .strict();
@@ -300,6 +315,7 @@ export const MySubmissionSchema = z.object({
   solveMs: z.number().int().nonnegative().nullable(),
   message: z.string().nullable(),
   testResults: z.array(TestCaseResultSchema).default([]),
+  cooldownUntil: z.number().int().nullable().optional(),
 });
 export type MySubmission = z.infer<typeof MySubmissionSchema>;
 
@@ -349,16 +365,42 @@ export const MatchParticipantSnapshotSchema = UserSummarySchema.extend({
   left: z.boolean().default(false),
   status: PlayerRoundStatusSchema,
   score: z.number().int().nonnegative(),
+  championshipStatus: ChampionshipStatusSchema.optional(),
+  eliminatedRound: z.number().int().nullable().optional(),
+  qualifiedRound: z.number().int().nullable().optional(),
 });
 export type MatchParticipantSnapshot = z.infer<typeof MatchParticipantSnapshotSchema>;
+
+export const ChampionshipBracketEntrySchema = UserSummarySchema.extend({
+  status: ChampionshipStatusSchema,
+  eliminatedRound: z.number().int().nullable(),
+  qualifiedRound: z.number().int().nullable(),
+});
+export type ChampionshipBracketEntry = z.infer<typeof ChampionshipBracketEntrySchema>;
+
+export const ChampionshipStateSchema = z.object({
+  stage: ChampionshipStageSchema,
+  spotsTotal: z.number().int().positive(),
+  qualifiedCount: z.number().int().nonnegative(),
+  spotsRemaining: z.number().int().nonnegative(),
+  mcqCooldownUntil: z.number().int().nullable(),
+  suddenDeath: z.boolean(),
+  bracket: z.array(ChampionshipBracketEntrySchema),
+});
+export type ChampionshipState = z.infer<typeof ChampionshipStateSchema>;
 
 export const MatchSnapshotSchema = z.object({
   matchId: z.string().uuid(),
   roomCode: RoomCodeSchema,
+  format: RoomFormatSchema.default('STANDARD'),
   mode: GameModeSchema.default('MIX'),
   phase: MatchPhaseSchema,
   roundNumber: z.number().int().min(1).max(10),
-  totalRounds: z.number().int().refine((n) => n === 5 || n === 7 || n === 10).default(TOTAL_ROUNDS),
+  totalRounds: z
+    .number()
+    .int()
+    .refine((n) => n === 2 || n === 3 || n === 5 || n === 7 || n === 10)
+    .default(TOTAL_ROUNDS),
   serverNow: z.number().int(),
   phaseEndsAt: z.number().int().nullable(),
   participants: z.array(MatchParticipantSnapshotSchema),
@@ -366,6 +408,7 @@ export const MatchSnapshotSchema = z.object({
   me: MySubmissionSchema.nullable(),
   lastResult: RoundReviewDataSchema.nullable(),
   standings: z.array(StandingSchema).nullable(),
+  championship: ChampionshipStateSchema.nullable().optional(),
 });
 export type MatchSnapshot = z.infer<typeof MatchSnapshotSchema>;
 

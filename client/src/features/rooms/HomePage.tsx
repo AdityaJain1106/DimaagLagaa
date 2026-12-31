@@ -6,6 +6,7 @@ import {
   ROOM_CODE_LENGTH,
   RoomCodeSchema,
   type GameMode,
+  type RoomFormat,
   type RoomSnapshot,
 } from '@shared/contracts';
 import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
@@ -21,6 +22,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const { profile, fixtureMode } = useAuthStore();
   const [codeChars, setCodeChars] = useState<string[]>(Array(ROOM_CODE_LENGTH).fill(''));
+  const [format, setFormat] = useState<RoomFormat>('STANDARD');
   const [mode, setMode] = useState<GameMode>(
     import.meta.env.VITE_CODE_ROUNDS_ENABLED === 'false' ? 'MCQ_ONLY' : 'MIX'
   );
@@ -44,8 +46,9 @@ export function HomePage() {
         return;
       }
       const room = await api.post<RoomSnapshot>('/rooms', {
-        name: 'Battle Room',
+        name: format === 'CHAMPIONSHIP' ? 'Championship Arena' : 'Battle Room',
         maxPlayers: 8,
+        format,
         mode,
       });
       navigate(`/room/${room.roomCode}`);
@@ -148,8 +151,44 @@ export function HomePage() {
             BATTLE ARENA
           </h2>
           <p className="text-[14px] text-muted">
-            2–8 players · {GAME_MODE_CONFIG[mode].description}
+            {format === 'CHAMPIONSHIP'
+              ? '4 or 8 players · 8 → 4 → 2 → 1 single-elimination tournament'
+              : `2–8 players · ${GAME_MODE_CONFIG[mode].description}`}
           </p>
+        </div>
+
+        {/* Format Toggle: Standard vs Championship */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Room format">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setFormat('STANDARD')}
+            className={`p-3 text-left border rounded-[2px] flex flex-col gap-1 cursor-pointer ${
+              format === 'STANDARD'
+                ? 'border-info bg-raised text-ink'
+                : 'border-line bg-surface text-ink hover:bg-raised/60'
+            }`}
+          >
+            <span className={`text-[14px] font-bold ${format === 'STANDARD' ? 'text-info' : 'text-ink'}`}>
+              STANDARD ARENA
+            </span>
+            <span className="text-[12px] text-muted">2–8 players · Points &amp; speed bonus</span>
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setFormat('CHAMPIONSHIP')}
+            className={`p-3 text-left border rounded-[2px] flex flex-col gap-1 cursor-pointer ${
+              format === 'CHAMPIONSHIP'
+                ? 'border-action bg-raised text-ink'
+                : 'border-line bg-surface text-ink hover:bg-raised/60'
+            }`}
+          >
+            <span className={`text-[14px] font-bold ${format === 'CHAMPIONSHIP' ? 'text-action' : 'text-ink'}`}>
+              CHAMPIONSHIP
+            </span>
+            <span className="text-[12px] text-muted">4 or 8 players · Single elimination (8→4→2→1)</span>
+          </button>
         </div>
 
         <ModeSelector value={mode} onChange={setMode} disabled={busy} />

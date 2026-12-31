@@ -6,6 +6,7 @@ import {
   MIN_ROOM_PLAYERS,
   type GameMode,
   type MatchSnapshot,
+  type RoomFormat,
   type RoomSnapshot,
 } from '@shared/contracts';
 import { FIXTURE_MATCH_MCQ, FIXTURE_ROOM } from '@shared/fixtures';
@@ -79,9 +80,12 @@ export function LobbyPage() {
 
   const me = room?.players.find((p) => p.id === profile?.id);
   const isHost = room?.hostId === profile?.id;
-  const allReady =
-    (room?.players.length ?? 0) >= MIN_ROOM_PLAYERS &&
-    Boolean(room?.players.every((p) => p.ready));
+  const isChampionship = room?.format === 'CHAMPIONSHIP';
+  const playerCount = room?.players.length ?? 0;
+  const validCount = isChampionship
+    ? playerCount === 4 || playerCount === 8
+    : playerCount >= MIN_ROOM_PLAYERS;
+  const allReady = validCount && Boolean(room?.players.every((p) => p.ready));
 
   const handleToggleReady = async () => {
     if (!room || !me) return;
@@ -125,6 +129,27 @@ export function LobbyPage() {
       setRoom(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to change mode');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleChangeFormat = async (nextFormat: RoomFormat) => {
+    if (!room || !isHost || nextFormat === (room.format ?? 'STANDARD')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (fixtureMode || !isBackendConfigured) {
+        setRoom({ ...room, format: nextFormat });
+        return;
+      }
+      const updated = await api.post<RoomSnapshot>('/rooms/format', {
+        roomCode: room.roomCode,
+        format: nextFormat,
+      });
+      setRoom(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change format');
     } finally {
       setBusy(false);
     }
@@ -186,10 +211,18 @@ export function LobbyPage() {
       {/* Room code header */}
       <div className="card card-pixel-lg p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[14px] text-muted uppercase tracking-wider">Room code</span>
+            {isChampionship && (
+              <span className="text-[12px] font-bold px-2 py-0.5 border border-action text-action rounded-[2px]">
+                CHAMPIONSHIP
+              </span>
+            )}
             <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
               {GAME_MODE_CONFIG[room.mode ?? 'MIX'].label}
+            </span>
+            <span className="text-[12px] font-bold px-2 py-0.5 border border-line text-muted rounded-[2px] tabular-nums">
+              {room.players.length} / {room.maxPlayers} Players
             </span>
           </div>
           <div
@@ -215,11 +248,39 @@ export function LobbyPage() {
         <div className="card card-pixel p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[14px] font-bold text-muted uppercase tracking-wider">
-              Match Mode (Host)
+              Tournament &amp; Mode (Host)
             </span>
             <span className="text-[13px] text-info font-bold">
-              {GAME_MODE_CONFIG[room.mode ?? 'MIX'].description}
+              {isChampionship
+                ? '4 or 8 players · Single elimination (8→4→2→1)'
+                : GAME_MODE_CONFIG[room.mode ?? 'MIX'].description}
             </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleChangeFormat('STANDARD')}
+              className={`p-2 text-[13px] font-bold border rounded-[2px] cursor-pointer ${
+                !isChampionship
+                  ? 'border-info bg-raised text-info'
+                  : 'border-line bg-surface text-muted hover:text-ink'
+              }`}
+            >
+              Standard (2–8P)
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleChangeFormat('CHAMPIONSHIP')}
+              className={`p-2 text-[13px] font-bold border rounded-[2px] cursor-pointer ${
+                isChampionship
+                  ? 'border-action bg-raised text-action'
+                  : 'border-line bg-surface text-muted hover:text-ink'
+              }`}
+            >
+              Championship (4 or 8P)
+            </button>
           </div>
           <ModeSelector
             value={room.mode ?? 'MIX'}
@@ -288,14 +349,21 @@ export function LobbyPage() {
         </button>
 
         {isHost && (
-          <button
-            type="button"
-            className="btn btn-main"
-            disabled={busy || !allReady}
-            onClick={handleStart}
-          >
-            Start match
-          </button>
+          <div className="flex items-center gap-3 flex-wrap">
+            {isChampionship && !validCount && (
+              <span className="text-[13px] font-bold text-action">
+                Need 4 or 8 players
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn-main"
+              disabled={busy || !allReady}
+              onClick={handleStart}
+            >
+              {isChampionship ? 'Start Championship' : 'Start match'}
+            </button>
+          </div>
         )}
       </div>
     </div>

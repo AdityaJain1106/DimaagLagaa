@@ -1,7 +1,7 @@
 import { buildSource, evaluateJudgeOutput, type JudgeRunResult } from '../_shared/buildSource.ts';
 import { AuthError, verifyFirebaseAndUpsertUser } from '../_shared/firebaseAuth.ts';
 import { executeWithFallback, type SupportedLang } from '../_shared/judgeRunner.ts';
-import { tryAdvanceMatch } from '../_shared/matchEngine.ts';
+import { broadcastMatchSnapshots, tryAdvanceMatch } from '../_shared/matchEngine.ts';
 import { broadcastEvent } from '../_shared/realtime.ts';
 import { fail, handleOptions, makeRequestId, ok } from '../_shared/response.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
@@ -340,14 +340,14 @@ Deno.serve(async (req) => {
 
     const { data: participant } = await supabase
       .from('match_participants')
-      .select('user_id')
+      .select('user_id, championship_status, mcq_cooldown_until')
       .eq('match_id', matchId)
       .eq('user_id', user.id)
       .is('left_at', null)
       .maybeSingle();
 
     if (!participant) {
-      return fail('FORBIDDEN', 'You are not an active participant in this match', requestId, 403);
+      return fail('FORBIDDEN', 'You are not an active participant in this match', requestId, 403, req);
     }
 
     const { data: match } = await supabase
@@ -362,7 +362,20 @@ Deno.serve(async (req) => {
       match.round_number !== roundNumber ||
       roundNumber > Number(match.total_rounds ?? 7)
     ) {
-      return fail('ROUND_CLOSED', 'Round is not active', requestId, 409);
+      return fail('ROUND_CLOSED', 'Round is not active', requestId, 409, req);
+    }
+
+    const isChampionship = (match.format ?? 'STANDARD') === 'CHAMPIONSHIP';
+    if (isChampionship && participant.championship_status !== 'ACTIVE') {
+      return fail(
+        'FORBIDDEN',
+        participant.championship_status === 'ELIMINATED'
+          ? 'You have been eliminated from this Championship'
+          : 'You have already qualified for the next round',
+        requestId,
+        403,
+        req
+      );
     }
 
     const { data: round } = await supabase
@@ -375,11 +388,19 @@ Deno.serve(async (req) => {
     const now = new Date();
     if (round.deadline_at && now.getTime() > new Date(round.deadline_at).getTime()) {
       await tryAdvanceMatch(supabase, matchId);
-      return fail('ROUND_CLOSED', 'Round deadline has passed', requestId, 409);
+      return fail('ROUND_CLOSED', 'Round deadline has passed', requestId, 409, req);
     }
 
     const q = round.questions;
-    const maxAttempts = q.type === 'MCQ' ? 1 : 3;
+    if (isChampionship && q.type === 'MCQ' && participant.mcq_cooldown_until) {
+      const cooldownMs = new Date(participant.mcq_cooldown_until).getTime();
+      if (cooldownMs > now.getTime()) {
+        const secs = Math.ceil((cooldownMs - now.getTime()) / 1000);
+        return fail('RATE_LIMITED', `Wrong MCQ cooldown: wait ${secs}s`, requestId, 429, req);
+      }
+    }
+
+    const maxAttempts = q.type === 'MCQ' ? (isChampionship ? 20 : 1) : 3;
 
     const { data: priorSubs } = await supabase
       .from('submissions')
@@ -436,11 +457,26 @@ Deno.serve(async (req) => {
     let finalMessage: string | null = null;
     let finalTestResults: unknown[] = [];
 
+    let cooldownUntil: number | null = null;
     if (q.type === 'MCQ') {
       const correctId = secret?.evaluation?.correctOptionId;
       const isCorrect = answer.trim() === correctId;
       finalVerdict = isCorrect ? 'ACCEPTED' : 'WRONG_ANSWER';
-      finalMessage = 'Answer locked';
+      if (isChampionship) {
+        if (isCorrect) {
+          finalMessage = '✓ Qualified!';
+        } else {
+          cooldownUntil = Date.now() + 5000;
+          finalMessage = '✗ Wrong answer. 5s cooldown';
+          await supabase
+            .from('match_participants')
+            .update({ mcq_cooldown_until: new Date(cooldownUntil).toISOString() })
+            .eq('match_id', matchId)
+            .eq('user_id', user.id);
+        }
+      } else {
+        finalMessage = 'Answer locked';
+      }
     } else if (!hasNativeProbe) {
       const geminiRes = await evaluateWithGemini({
         language: requestedLang,
@@ -484,7 +520,7 @@ Deno.serve(async (req) => {
         ? maxAttempts - usedAttempts
         : Math.max(0, maxAttempts - attemptNumber);
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       id: inserted.id,
       attemptNumber,
       attemptsRemaining: remaining,
@@ -493,43 +529,75 @@ Deno.serve(async (req) => {
       message: finalMessage,
       testResults: finalTestResults,
       roundNumber,
+      cooldownUntil,
     };
 
-    await broadcastEvent(`match:${matchId}:user:${user.id}`, 'submission:result', payload);
-    if (q.type === 'MCQ' || finalVerdict === 'ACCEPTED') {
-      await broadcastEvent(`match:${matchId}`, 'submission:status', {
-        userId: user.id,
-        status: 'SUBMITTED',
-      });
-
-      // Check if all active participants have locked in; if so, advance round immediately
-      const { data: activeParts } = await supabase
-        .from('match_participants')
-        .select('user_id')
-        .eq('match_id', matchId)
-        .is('left_at', null);
-
-      const { data: lockedSubs } = await supabase
-        .from('submissions')
-        .select('user_id, verdict')
-        .eq('match_id', matchId)
-        .eq('question_id', q.id);
-
-      const lockedUsers = new Set<string>();
-      for (const s of lockedSubs ?? []) {
-        if (q.type === 'MCQ' ? s.verdict !== 'INTERNAL_ERROR' && s.verdict !== 'PENDING' : s.verdict === 'ACCEPTED') {
-          lockedUsers.add(s.user_id);
+    if (isChampionship) {
+      if (finalVerdict === 'ACCEPTED') {
+        const { data: slotRes } = await supabase.rpc('claim_championship_slot', {
+          p_match_id: matchId,
+          p_round_number: roundNumber,
+          p_user_id: user.id,
+        });
+        const claimed = Boolean(slotRes?.slot_claimed);
+        const roundFull = Boolean(slotRes?.round_full);
+        if (!claimed) {
+          payload.message = 'Qualifying spots already filled';
+        } else {
+          payload.message = '✓ Qualified!';
         }
+        await broadcastEvent(`match:${matchId}:user:${user.id}`, 'submission:result', payload);
+        if (roundFull) {
+          await supabase
+            .from('matches')
+            .update({ phase_ends_at: new Date().toISOString() })
+            .eq('id', matchId)
+            .eq('phase', 'ROUND_ACTIVE')
+            .eq('round_number', roundNumber);
+          await tryAdvanceMatch(supabase, matchId);
+        } else {
+          await broadcastMatchSnapshots(supabase, matchId);
+        }
+      } else {
+        await broadcastEvent(`match:${matchId}:user:${user.id}`, 'submission:result', payload);
       }
+    } else {
+      await broadcastEvent(`match:${matchId}:user:${user.id}`, 'submission:result', payload);
+      if (q.type === 'MCQ' || finalVerdict === 'ACCEPTED') {
+        await broadcastEvent(`match:${matchId}`, 'submission:status', {
+          userId: user.id,
+          status: 'SUBMITTED',
+        });
 
-      if (activeParts && activeParts.length > 0 && activeParts.every((p) => lockedUsers.has(p.user_id))) {
-        await supabase
-          .from('matches')
-          .update({ phase_ends_at: new Date().toISOString() })
-          .eq('id', matchId)
-          .eq('phase', 'ROUND_ACTIVE')
-          .eq('round_number', roundNumber);
-        await tryAdvanceMatch(supabase, matchId);
+        // Check if all active participants have locked in; if so, advance round immediately
+        const { data: activeParts } = await supabase
+          .from('match_participants')
+          .select('user_id')
+          .eq('match_id', matchId)
+          .is('left_at', null);
+
+        const { data: lockedSubs } = await supabase
+          .from('submissions')
+          .select('user_id, verdict')
+          .eq('match_id', matchId)
+          .eq('question_id', q.id);
+
+        const lockedUsers = new Set<string>();
+        for (const s of lockedSubs ?? []) {
+          if (q.type === 'MCQ' ? s.verdict !== 'INTERNAL_ERROR' && s.verdict !== 'PENDING' : s.verdict === 'ACCEPTED') {
+            lockedUsers.add(s.user_id);
+          }
+        }
+
+        if (activeParts && activeParts.length > 0 && activeParts.every((p) => lockedUsers.has(p.user_id))) {
+          await supabase
+            .from('matches')
+            .update({ phase_ends_at: new Date().toISOString() })
+            .eq('id', matchId)
+            .eq('phase', 'ROUND_ACTIVE')
+            .eq('round_number', roundNumber);
+          await tryAdvanceMatch(supabase, matchId);
+        }
       }
     }
 

@@ -55,6 +55,7 @@ export const FIXTURE_ROOM: RoomSnapshot = {
   hostId: FIXTURE_USERS[0]!.id,
   visibility: 'PRIVATE',
   maxPlayers: 8,
+  format: 'STANDARD',
   mode: 'MIX',
   status: 'WAITING',
   expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
@@ -159,6 +160,7 @@ const now = Date.now();
 export const FIXTURE_MATCH_MCQ: MatchSnapshot = {
   matchId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   roomCode: 'K7M4XP',
+  format: 'STANDARD',
   mode: 'MIX',
   phase: 'ROUND_ACTIVE',
   roundNumber: 1,
@@ -179,6 +181,7 @@ export const FIXTURE_MATCH_MCQ: MatchSnapshot = {
 export const FIXTURE_MATCH_DEBUG: MatchSnapshot = {
   matchId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   roomCode: 'K7M4XP',
+  format: 'STANDARD',
   mode: 'MIX',
   phase: 'ROUND_ACTIVE',
   roundNumber: 3,
@@ -245,6 +248,7 @@ export const FIXTURE_STANDINGS: Standing[] = [
 export const FIXTURE_MATCH_REVIEW: MatchSnapshot = {
   matchId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   roomCode: 'K7M4XP',
+  format: 'STANDARD',
   mode: 'MIX',
   phase: 'ROUND_REVIEW',
   roundNumber: 3,
@@ -281,6 +285,7 @@ export const FIXTURE_MATCH_REVIEW: MatchSnapshot = {
 export const FIXTURE_MATCH_COMPLETE: MatchSnapshot = {
   matchId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   roomCode: 'K7M4XP',
+  format: 'STANDARD',
   mode: 'MIX',
   phase: 'MATCH_COMPLETE',
   roundNumber: 7,

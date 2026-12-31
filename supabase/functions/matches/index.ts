@@ -63,11 +63,22 @@ Deno.serve(async (req) => {
         .select('*')
         .eq('room_id', room.id);
 
-      if (!players || players.length < 2) {
-        return fail('NOT_READY', 'At least 2 players are required to start', requestId, 400);
+      const format = (room.format ?? 'STANDARD') as 'STANDARD' | 'CHAMPIONSHIP';
+      if (format === 'CHAMPIONSHIP') {
+        if (!players || (players.length !== 4 && players.length !== 8)) {
+          return fail(
+            'NOT_READY',
+            'Championship requires exactly 4 or 8 players',
+            requestId,
+            400,
+            req
+          );
+        }
+      } else if (!players || players.length < 2) {
+        return fail('NOT_READY', 'At least 2 players are required to start', requestId, 400, req);
       }
       if (players.some((p) => !p.ready)) {
-        return fail('NOT_READY', 'All players must be ready', requestId, 400);
+        return fail('NOT_READY', 'All players must be ready', requestId, 400, req);
       }
 
       const userIds = players.map((p) => p.user_id);
@@ -75,9 +86,80 @@ Deno.serve(async (req) => {
       const mode = codeEnabled ? (room.mode ?? 'MIX') : 'MCQ_ONLY';
 
       let setId: string | null = null;
-      let selectedRounds: Array<{ id: string; round_number: number }> = [];
+      let selectedRounds: Array<{
+        id: string;
+        round_number: number;
+        stage?: 'QF' | 'SF' | 'FINAL';
+        spots_total?: number;
+      }> = [];
 
-      if (mode === 'MIX') {
+      if (format === 'CHAMPIONSHIP') {
+        const isEight = players.length === 8;
+        const stagePlan: Array<{
+          stage: 'QF' | 'SF' | 'FINAL';
+          spots: number;
+          type: 'MCQ' | 'DEBUG' | 'PARTIAL';
+        }> = isEight
+          ? [
+              {
+                stage: 'QF',
+                spots: 4,
+                type: mode === 'CODE_ONLY' ? 'DEBUG' : 'MCQ',
+              },
+              {
+                stage: 'SF',
+                spots: 2,
+                type: mode === 'MCQ_ONLY' ? 'MCQ' : 'DEBUG',
+              },
+              {
+                stage: 'FINAL',
+                spots: 1,
+                type: mode === 'MCQ_ONLY' ? 'MCQ' : 'PARTIAL',
+              },
+            ]
+          : [
+              {
+                stage: 'SF',
+                spots: 2,
+                type: mode === 'MCQ_ONLY' ? 'MCQ' : 'DEBUG',
+              },
+              {
+                stage: 'FINAL',
+                spots: 1,
+                type: mode === 'MCQ_ONLY' ? 'MCQ' : 'PARTIAL',
+              },
+            ];
+
+        const { data: allPublished } = await supabase
+          .from('questions')
+          .select('id, type, question_sets!inner(status)')
+          .eq('question_sets.status', 'PUBLISHED');
+
+        const usedIds = new Set<string>();
+        for (let idx = 0; idx < stagePlan.length; idx++) {
+          const step = stagePlan[idx]!;
+          const pool = secureShuffle(
+            (allPublished ?? []).filter((q) => q.type === step.type && !usedIds.has(q.id))
+          );
+          const chosen = pool[0];
+          if (!chosen) {
+            return fail(
+              'INTERNAL_ERROR',
+              `Not enough published ${step.type} questions for Championship`,
+              requestId,
+              500,
+              req
+            );
+          }
+          usedIds.add(chosen.id);
+          selectedRounds.push({
+            id: chosen.id,
+            round_number: idx + 1,
+            stage: step.stage,
+            spots_total: step.spots,
+          });
+        }
+      } else if (mode === 'MIX') {
         const { data: pickedSetId, error: setErr } = await supabase.rpc('select_question_set_for_match', {
           p_user_ids: userIds,
         });
@@ -126,13 +208,17 @@ Deno.serve(async (req) => {
 
       const totalRounds = selectedRounds.length;
       const countdownEnds = new Date(Date.now() + 3000).toISOString();
+      const firstRoundMeta = selectedRounds[0];
       const { data: match, error: matchErr } = await supabase
         .from('matches')
         .insert({
           room_id: room.id,
           set_id: setId,
+          format,
           mode,
           total_rounds: totalRounds,
+          championship_stage: format === 'CHAMPIONSHIP' ? (firstRoundMeta?.stage ?? 'SF') : null,
+          championship_spots: format === 'CHAMPIONSHIP' ? (firstRoundMeta?.spots_total ?? 2) : null,
           phase: 'COUNTDOWN',
           round_number: 1,
           phase_ends_at: countdownEnds,
@@ -141,7 +227,7 @@ Deno.serve(async (req) => {
         .single();
 
       if (matchErr || !match) {
-        return fail('CONFLICT', 'A live match already exists for this room', requestId, 409);
+        return fail('CONFLICT', 'A live match already exists for this room', requestId, 409, req);
       }
 
       const { data: playerUsers } = await supabase
@@ -158,6 +244,7 @@ Deno.serve(async (req) => {
           match_id: match.id,
           user_id: p.user_id,
           language: langByUser.get(p.user_id) ?? 'JAVA',
+          championship_status: 'ACTIVE',
         }))
       );
 
@@ -166,6 +253,8 @@ Deno.serve(async (req) => {
           match_id: match.id,
           round_number: q.round_number,
           question_id: q.id,
+          stage: q.stage ?? null,
+          spots_total: q.spots_total ?? null,
         }))
       );
 

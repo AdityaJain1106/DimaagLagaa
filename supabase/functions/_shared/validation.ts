@@ -4,6 +4,7 @@ const CONTROL_OR_ZW_RE = /[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/;
 
 export const LanguageEnum = z.enum(['JAVA', 'CPP', 'PYTHON']);
 export const GameModeEnum = z.enum(['MIX', 'MCQ_ONLY', 'CODE_ONLY']);
+export const RoomFormatEnum = z.enum(['STANDARD', 'CHAMPIONSHIP']);
 export const RoomCodeStr = z
   .string()
   .trim()
@@ -32,6 +33,7 @@ export const CreateRoomSchema = z
       .refine((v) => !CONTROL_OR_ZW_RE.test(v), 'Invalid characters in room name')
       .default('Battle Room'),
     maxPlayers: z.number().int().min(2).max(8).default(8),
+    format: RoomFormatEnum.default('STANDARD'),
     mode: GameModeEnum.default('MIX'),
   })
   .strict();
@@ -59,6 +61,13 @@ export const UpdateRoomModeSchema = z
   .object({
     roomCode: RoomCodeStr,
     mode: GameModeEnum,
+  })
+  .strict();
+
+export const UpdateRoomFormatSchema = z
+  .object({
+    roomCode: RoomCodeStr,
+    format: RoomFormatEnum,
   })
   .strict();
 

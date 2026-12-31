@@ -3,6 +3,9 @@ import { broadcastEvent } from './realtime.ts';
 
 const ROUND_SETTLING_SEC = 15;
 const ROUND_REVIEW_SEC = 8;
+const CHAMPIONSHIP_REVIEW_SEC = 5;
+const CHAMPIONSHIP_WIN_XP = 100;
+const CHAMPIONSHIP_RUNNER_UP_XP = 40;
 const DEFAULT_TOTAL_ROUNDS = 7;
 const DISCONNECT_GRACE_SEC = 60;
 const BASE_CORRECT_POINTS = 100;
@@ -143,9 +146,40 @@ export async function buildMatchSnapshot(
         }
       : null;
 
+  const format = (match.format ?? 'STANDARD') as 'STANDARD' | 'CHAMPIONSHIP';
+  const isChampionship = format === 'CHAMPIONSHIP';
+
+  let championship = null;
+  if (isChampionship) {
+    const spotsTotal = Number(match.championship_spots ?? round?.spots_total ?? 1);
+    const qualifiedCount = (participants ?? []).filter(
+      (p) => p.championship_status === 'QUALIFIED' || p.championship_status === 'CHAMPION'
+    ).length;
+    const rawCooldown = viewerParticipant?.mcq_cooldown_until
+      ? new Date(viewerParticipant.mcq_cooldown_until).getTime()
+      : null;
+    championship = {
+      stage: (match.championship_stage ?? round?.stage ?? 'SF') as 'QF' | 'SF' | 'FINAL',
+      spotsTotal,
+      qualifiedCount,
+      spotsRemaining: Math.max(0, spotsTotal - qualifiedCount),
+      mcqCooldownUntil: rawCooldown && rawCooldown > Date.now() ? rawCooldown : null,
+      suddenDeath: Number(match.sudden_death_count ?? 0) > 0,
+      bracket: (participants ?? []).map((p) => ({
+        id: p.users.id,
+        username: p.users.username,
+        avatar: p.users.avatar,
+        status: (p.championship_status ?? 'ACTIVE') as 'ACTIVE' | 'QUALIFIED' | 'ELIMINATED' | 'CHAMPION',
+        eliminatedRound: p.eliminated_round ?? null,
+        qualifiedRound: p.qualified_round ?? null,
+      })),
+    };
+  }
+
   return {
     matchId: match.id,
     roomCode: match.rooms.room_code,
+    format,
     mode: match.mode ?? 'MIX',
     phase: match.phase,
     roundNumber: match.round_number,
@@ -160,6 +194,9 @@ export async function buildMatchSnapshot(
       left: p.left_at !== null,
       status: submittedUserIds.has(p.user_id) ? 'SUBMITTED' : 'SOLVING',
       score: p.score,
+      championshipStatus: isChampionship ? (p.championship_status ?? 'ACTIVE') : undefined,
+      eliminatedRound: isChampionship ? (p.eliminated_round ?? null) : undefined,
+      qualifiedRound: isChampionship ? (p.qualified_round ?? null) : undefined,
     })),
     question: publicQuestion,
     me: myLatest
@@ -171,10 +208,12 @@ export async function buildMatchSnapshot(
           solveMs: myLatest.solve_ms,
           message: myLatest.message,
           testResults: myLatest.test_results ?? [],
+          cooldownUntil: championship?.mcqCooldownUntil ?? null,
         }
       : null,
     lastResult,
     standings,
+    championship,
   };
 }
 
@@ -286,10 +325,13 @@ export async function tryAdvanceMatch(
     return true;
   }
 
+  const totalRounds = Number(match.total_rounds ?? DEFAULT_TOTAL_ROUNDS);
+  const isChampionship = (match.format ?? 'STANDARD') === 'CHAMPIONSHIP';
+
   if (match.phase === 'ROUND_SETTLING') {
     const { data: round } = await supabase
       .from('match_rounds')
-      .select('*, questions!inner(time_limit_sec)')
+      .select('*, questions!inner(time_limit_sec, type)')
       .eq('match_id', matchId)
       .eq('round_number', match.round_number)
       .single();
@@ -307,6 +349,162 @@ export async function tryAdvanceMatch(
       .from('match_participants')
       .select('*')
       .eq('match_id', matchId);
+
+    if (isChampionship) {
+      const qualifiedPlayers = (participants ?? []).filter(
+        (p) => p.championship_status === 'QUALIFIED'
+      );
+
+      // Edge case: 0 players qualified when timer expired -> Sudden Death rematch (up to 2x)
+      if (qualifiedPlayers.length === 0) {
+        const sdCount = Number(match.sudden_death_count ?? 0);
+        if (sdCount < 2) {
+          const { data: usedRounds } = await supabase
+            .from('match_rounds')
+            .select('question_id')
+            .eq('match_id', matchId);
+          const usedIds = new Set((usedRounds ?? []).map((r) => r.question_id));
+          const { data: pool } = await supabase
+            .from('questions')
+            .select('id, time_limit_sec, question_sets!inner(status)')
+            .eq('type', round.questions.type)
+            .eq('question_sets.status', 'PUBLISHED');
+
+          const candidates = (pool ?? []).filter((q) => !usedIds.has(q.id));
+          const picked = candidates[Math.floor(Math.random() * candidates.length)] ?? (pool ?? [])[0];
+          if (picked) {
+            const sdDeadline = new Date(now.getTime() + (picked.time_limit_sec ?? 45) * 1000);
+            const { data: okSd } = await supabase.rpc('advance_phase', {
+              p_match_id: matchId,
+              p_expected_phase: 'ROUND_SETTLING',
+              p_expected_round: match.round_number,
+              p_next_phase: 'ROUND_ACTIVE',
+              p_next_round: match.round_number,
+              p_phase_ends_at: sdDeadline.toISOString(),
+            });
+            if (okSd) {
+              await supabase
+                .from('matches')
+                .update({ sudden_death_count: sdCount + 1 })
+                .eq('id', matchId);
+              await supabase
+                .from('match_rounds')
+                .update({
+                  question_id: picked.id,
+                  started_at: now.toISOString(),
+                  deadline_at: sdDeadline.toISOString(),
+                })
+                .eq('match_id', matchId)
+                .eq('round_number', match.round_number);
+              await supabase
+                .from('match_participants')
+                .update({ mcq_cooldown_until: null })
+                .eq('match_id', matchId)
+                .eq('championship_status', 'ACTIVE');
+              await broadcastMatchSnapshots(supabase, matchId);
+              return true;
+            }
+          }
+        }
+
+        // Fallback if still 0 after Sudden Death retries: abandon & reset room
+        const { data: okAbandon } = await supabase.rpc('advance_phase', {
+          p_match_id: matchId,
+          p_expected_phase: 'ROUND_SETTLING',
+          p_expected_round: match.round_number,
+          p_next_phase: 'ABANDONED',
+          p_next_round: match.round_number,
+          p_phase_ends_at: null,
+        });
+        if (!okAbandon) return false;
+        await supabase
+          .from('match_participants')
+          .update({ championship_status: 'ELIMINATED', eliminated_round: match.round_number })
+          .eq('match_id', matchId)
+          .eq('championship_status', 'ACTIVE');
+        const nextExpiry = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+        await supabase.from('rooms').update({ status: 'WAITING', expires_at: nextExpiry }).eq('id', match.room_id);
+        await supabase.from('room_players').update({ ready: false }).eq('room_id', match.room_id);
+        await broadcastMatchSnapshots(supabase, matchId);
+        return true;
+      }
+
+      // Eliminate remaining ACTIVE players
+      await supabase
+        .from('match_participants')
+        .update({ championship_status: 'ELIMINATED', eliminated_round: match.round_number })
+        .eq('match_id', matchId)
+        .eq('championship_status', 'ACTIVE');
+
+      // Final round or only 1 player remains -> Crown Champion immediately!
+      if (match.round_number >= totalRounds || qualifiedPlayers.length === 1 && match.round_number === totalRounds) {
+        const champion = qualifiedPlayers[0]!;
+        const { data: okDone } = await supabase.rpc('advance_phase', {
+          p_match_id: matchId,
+          p_expected_phase: 'ROUND_SETTLING',
+          p_expected_round: match.round_number,
+          p_next_phase: 'MATCH_COMPLETE',
+          p_next_round: match.round_number,
+          p_phase_ends_at: null,
+        });
+        if (!okDone) return false;
+
+        await supabase
+          .from('match_participants')
+          .update({ championship_status: 'CHAMPION', final_position: 1, score: 1000 })
+          .eq('match_id', matchId)
+          .eq('user_id', champion.user_id);
+
+        await supabase.rpc('award_championship_xp', {
+          p_match_id: matchId,
+          p_user_id: champion.user_id,
+          p_amount: CHAMPIONSHIP_WIN_XP,
+          p_reason: 'Championship Winner',
+        });
+
+        const runnerUps = (participants ?? []).filter(
+          (p) => p.user_id !== champion.user_id && p.championship_status === 'ACTIVE'
+        );
+        for (const ru of runnerUps) {
+          await supabase
+            .from('match_participants')
+            .update({ final_position: 2, score: 500 })
+            .eq('match_id', matchId)
+            .eq('user_id', ru.user_id);
+          await supabase.rpc('award_championship_xp', {
+            p_match_id: matchId,
+            p_user_id: ru.user_id,
+            p_amount: CHAMPIONSHIP_RUNNER_UP_XP,
+            p_reason: 'Championship Finalist',
+          });
+        }
+
+        const nextExpiry = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+        await supabase.from('rooms').update({ status: 'WAITING', expires_at: nextExpiry }).eq('id', match.room_id);
+        await supabase.from('room_players').update({ ready: false }).eq('room_id', match.room_id);
+        await broadcastMatchSnapshots(supabase, matchId);
+        return true;
+      }
+
+      // Otherwise QF or SF finished -> 5s Bracket Reveal in ROUND_REVIEW
+      const reviewEnds = new Date(now.getTime() + CHAMPIONSHIP_REVIEW_SEC * 1000);
+      const { data: okRev } = await supabase.rpc('advance_phase', {
+        p_match_id: matchId,
+        p_expected_phase: 'ROUND_SETTLING',
+        p_expected_round: match.round_number,
+        p_next_phase: 'ROUND_REVIEW',
+        p_next_round: match.round_number,
+        p_phase_ends_at: reviewEnds.toISOString(),
+      });
+      if (!okRev) return false;
+      await supabase
+        .from('match_rounds')
+        .update({ closed_at: now.toISOString() })
+        .eq('match_id', matchId)
+        .eq('round_number', match.round_number);
+      await broadcastMatchSnapshots(supabase, matchId);
+      return true;
+    }
 
     const { data: subs } = await supabase
       .from('submissions')
@@ -409,7 +607,6 @@ export async function tryAdvanceMatch(
     return true;
   }
 
-  const totalRounds = Number(match.total_rounds ?? DEFAULT_TOTAL_ROUNDS);
   if (match.phase === 'ROUND_REVIEW') {
     if (match.round_number < totalRounds) {
       const nextRound = match.round_number + 1;
@@ -430,6 +627,22 @@ export async function tryAdvanceMatch(
         p_phase_ends_at: deadline.toISOString(),
       });
       if (!ok) return false;
+
+      if (isChampionship) {
+        await supabase
+          .from('matches')
+          .update({
+            championship_stage: round?.stage ?? 'FINAL',
+            championship_spots: round?.spots_total ?? 1,
+            sudden_death_count: 0,
+          })
+          .eq('id', matchId);
+        await supabase
+          .from('match_participants')
+          .update({ championship_status: 'ACTIVE', mcq_cooldown_until: null })
+          .eq('match_id', matchId)
+          .eq('championship_status', 'QUALIFIED');
+      }
 
       await supabase
         .from('match_rounds')

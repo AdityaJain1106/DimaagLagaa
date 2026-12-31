@@ -14,6 +14,7 @@ import {
   FIXTURE_MATCH_MCQ,
   FIXTURE_MATCH_REVIEW,
 } from '@shared/fixtures';
+import { ChampionshipBracket } from '@/components/ChampionshipBracket';
 import { CodeEditor } from '@/components/CodeEditor';
 import { PixelAvatar } from '@/components/PixelAvatar';
 import { PixelBackdrop } from '@/components/PixelBackdrop';
@@ -248,6 +249,12 @@ export function MatchPage() {
   }, []);
 
   const roundMeta = useMemo(() => {
+    if (snapshot?.format === 'CHAMPIONSHIP' && snapshot.championship) {
+      const stage = snapshot.championship.stage;
+      if (stage === 'QF') return { name: 'Quarterfinals' };
+      if (stage === 'SF') return { name: 'Semifinals' };
+      return { name: 'Grand Final' };
+    }
     const mode = snapshot?.mode ?? 'MIX';
     const rNum = snapshot?.roundNumber ?? 1;
     const total = snapshot?.totalRounds ?? 7;
@@ -261,7 +268,31 @@ export function MatchPage() {
       return { name: 'Rapid MCQ' };
     }
     return { name: snapshot?.question?.type === 'PARTIAL' ? 'Code Sprint' : 'Bug Hunter' };
-  }, [snapshot?.mode, snapshot?.roundNumber, snapshot?.totalRounds, snapshot?.question?.type]);
+  }, [
+    snapshot?.format,
+    snapshot?.championship,
+    snapshot?.mode,
+    snapshot?.roundNumber,
+    snapshot?.totalRounds,
+    snapshot?.question?.type,
+  ]);
+
+  const cooldownUntilMs = Math.max(
+    snapshot?.championship?.mcqCooldownUntil ?? 0,
+    snapshot?.me?.cooldownUntil ?? 0
+  );
+  const [cooldownLeftSec, setCooldownLeftSec] = useState(0);
+
+  useEffect(() => {
+    const update = () => {
+      const rem = Math.max(0, Math.ceil((cooldownUntilMs - Date.now()) / 1000));
+      setCooldownLeftSec(rem);
+    };
+    update();
+    if (cooldownUntilMs <= Date.now()) return;
+    const id = window.setInterval(update, 250);
+    return () => window.clearInterval(id);
+  }, [cooldownUntilMs]);
 
   const handleSubmit = async () => {
     if (!snapshot?.question || submitting) return;
@@ -317,13 +348,26 @@ export function MatchPage() {
   const meParticipant = snapshot.participants.find((p) => p.id === profile?.id);
   const mySub = snapshot.me;
   const isMcq = snapshot.question?.type === 'MCQ';
-  const lockedOut =
-    snapshot.phase !== 'ROUND_ACTIVE' ||
-    submitting ||
-    mySub?.verdict === 'PENDING' ||
-    mySub?.verdict === 'ACCEPTED' ||
-    (mySub !== null && mySub.attemptsRemaining <= 0) ||
-    (isMcq && mySub !== null && mySub.verdict !== 'INTERNAL_ERROR');
+  const isChampionship = snapshot.format === 'CHAMPIONSHIP';
+  const champ = snapshot.championship ?? null;
+  const myChampStatus = meParticipant?.championshipStatus ?? 'ACTIVE';
+  const isSpectatingChamp =
+    isChampionship && (myChampStatus === 'ELIMINATED' || myChampStatus === 'QUALIFIED');
+
+  const lockedOut = isChampionship
+    ? snapshot.phase !== 'ROUND_ACTIVE' ||
+      submitting ||
+      myChampStatus !== 'ACTIVE' ||
+      mySub?.verdict === 'PENDING' ||
+      mySub?.verdict === 'ACCEPTED' ||
+      (isMcq && cooldownLeftSec > 0) ||
+      (!isMcq && mySub !== null && mySub.attemptsRemaining <= 0)
+    : snapshot.phase !== 'ROUND_ACTIVE' ||
+      submitting ||
+      mySub?.verdict === 'PENDING' ||
+      mySub?.verdict === 'ACCEPTED' ||
+      (mySub !== null && mySub.attemptsRemaining <= 0) ||
+      (isMcq && mySub !== null && mySub.verdict !== 'INTERNAL_ERROR');
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 py-4 flex flex-col gap-4">
@@ -356,12 +400,27 @@ export function MatchPage() {
       {/* Sticky Header */}
       <header className="sticky top-0 z-20 card px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-3 flex-wrap">
+          {isChampionship && (
+            <span className="text-[12px] font-bold px-2 py-0.5 border border-action text-action rounded-[2px]">
+              CHAMPIONSHIP
+            </span>
+          )}
           <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
             {GAME_MODE_CONFIG[snapshot.mode ?? 'MIX'].shortLabel}
           </span>
           <span className="text-[14px] font-bold text-muted">
             ROUND {snapshot.roundNumber}/{snapshot.totalRounds}
           </span>
+          {isChampionship && champ && (
+            <span className="text-[12px] font-bold px-2 py-0.5 border border-correct text-correct rounded-[2px] tabular-nums">
+              {champ.spotsRemaining} / {champ.spotsTotal} SPOTS LEFT
+            </span>
+          )}
+          {isChampionship && champ?.suddenDeath && (
+            <span className="text-[12px] font-bold px-2 py-0.5 border border-wrong text-wrong rounded-[2px]">
+              SUDDEN DEATH
+            </span>
+          )}
           <span
             className={`text-[24px] sm:text-[32px] leading-none uppercase ${
               snapshot.roundNumber === snapshot.totalRounds ? 'text-wrong' : 'text-ink'
@@ -374,9 +433,11 @@ export function MatchPage() {
 
         <div className="flex items-center gap-4">
           <TimerDisplay phaseEndsAt={snapshot.phaseEndsAt} serverOffset={serverOffset} />
-          <div className="text-[16px] font-bold text-info tabular-nums">
-            You: {meParticipant?.score ?? 0}
-          </div>
+          {!isChampionship && (
+            <div className="text-[16px] font-bold text-info tabular-nums">
+              You: {meParticipant?.score ?? 0}
+            </div>
+          )}
           {snapshot.phase !== 'MATCH_COMPLETE' && snapshot.phase !== 'ABANDONED' && (
             <button
               type="button"
@@ -417,8 +478,69 @@ export function MatchPage() {
         </div>
       )}
 
+      {/* ROUND_ACTIVE: Championship Spectator / Qualified View */}
+      {snapshot.phase === 'ROUND_ACTIVE' && isChampionship && isSpectatingChamp && champ && (
+        <div className="flex flex-col gap-4">
+          <div
+            className={`card card-pixel p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
+              myChampStatus === 'QUALIFIED' ? 'border-correct' : 'border-wrong'
+            }`}
+          >
+            <div>
+              <div
+                className={`text-[20px] font-bold ${
+                  myChampStatus === 'QUALIFIED' ? 'text-correct' : 'text-wrong'
+                }`}
+              >
+                {myChampStatus === 'QUALIFIED'
+                  ? '✓ QUALIFIED — ADVANCING TO NEXT ROUND'
+                  : 'ELIMINATED — SPECTATOR MODE'}
+              </div>
+              <p className="text-[14px] text-muted mt-1">
+                {myChampStatus === 'QUALIFIED'
+                  ? 'You locked in a qualifying spot. Waiting for remaining spots to fill.'
+                  : 'Watch the live bracket unfold while active players battle for the remaining spots.'}
+              </p>
+            </div>
+            <div className="px-3 py-2 border border-info rounded-[2px] bg-raised text-info font-bold text-[14px] tabular-nums shrink-0">
+              {champ.spotsRemaining} / {champ.spotsTotal} SPOTS LEFT
+            </div>
+          </div>
+
+          <div className="card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {snapshot.participants.map((p) => {
+              const st = p.championshipStatus ?? 'ACTIVE';
+              return (
+                <div
+                  key={p.id}
+                  className={`p-3 border rounded-[2px] flex items-center justify-between gap-2 ${
+                    p.id === profile?.id ? 'border-info bg-raised' : 'border-line bg-surface'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <PixelAvatar seed={p.id} size={28} />
+                    <span className="truncate font-bold text-[13px] text-ink">{p.username}</span>
+                  </div>
+                  <span
+                    className={`text-[12px] font-bold shrink-0 ${
+                      st === 'QUALIFIED'
+                        ? 'text-correct'
+                        : st === 'ELIMINATED'
+                          ? 'text-wrong'
+                          : 'text-muted'
+                    }`}
+                  >
+                    {st === 'QUALIFIED' ? 'Qualified' : st === 'ELIMINATED' ? 'Eliminated' : 'Solving'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* ROUND_ACTIVE */}
-      {snapshot.phase === 'ROUND_ACTIVE' && snapshot.question && (
+      {snapshot.phase === 'ROUND_ACTIVE' && snapshot.question && !isSpectatingChamp && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left: Prompt + Visible Tests + Attempts */}
           <div className="lg:col-span-5 card p-6 flex flex-col gap-5">
@@ -444,10 +566,21 @@ export function MatchPage() {
             )}
 
             <div className="mt-auto pt-4 border-t border-line/40 text-[14px] text-muted">
-              Attempts left:{' '}
-              <span className="text-ink font-bold">
-                {mySub ? mySub.attemptsRemaining : isMcq ? 1 : 3}
-              </span>
+              {isChampionship && isMcq ? (
+                <span>
+                  MCQ Cooldown:{' '}
+                  <span className={`font-bold ${cooldownLeftSec > 0 ? 'text-wrong' : 'text-correct'}`}>
+                    {cooldownLeftSec > 0 ? `${cooldownLeftSec}s` : 'Ready (5s on miss)'}
+                  </span>
+                </span>
+              ) : (
+                <>
+                  Attempts left:{' '}
+                  <span className="text-ink font-bold">
+                    {mySub ? mySub.attemptsRemaining : isMcq ? 1 : 3}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -474,9 +607,14 @@ export function MatchPage() {
                     </button>
                   );
                 })}
-                {mySub && mySub.verdict !== 'INTERNAL_ERROR' && (
+                {!isChampionship && mySub && mySub.verdict !== 'INTERNAL_ERROR' && (
                   <p className="text-[14px] text-info mt-2">
                     Answer locked. Result after the round
+                  </p>
+                )}
+                {isChampionship && cooldownLeftSec > 0 && (
+                  <p className="text-[14px] text-wrong font-bold mt-2">
+                    Wrong answer — retry in {cooldownLeftSec}s
                   </p>
                 )}
               </div>
@@ -497,7 +635,14 @@ export function MatchPage() {
             {/* Verdict & Submit row */}
             <div className="card p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
               <div className="flex-1 min-w-0">
-                <VerdictBanner sub={mySub} submitting={submitting} error={submitError} isMcq={Boolean(isMcq)} />
+                <VerdictBanner
+                  sub={mySub}
+                  submitting={submitting}
+                  error={submitError}
+                  isMcq={Boolean(isMcq)}
+                  isChampionship={isChampionship}
+                  cooldownLeftSec={cooldownLeftSec}
+                />
               </div>
 
               <button
@@ -515,6 +660,8 @@ export function MatchPage() {
                       <span className="w-1.5 h-1.5 bg-surface inline-block" />
                     </span>
                   </span>
+                ) : isChampionship && isMcq && cooldownLeftSec > 0 ? (
+                  `WAIT ${cooldownLeftSec}S`
                 ) : (
                   'SUBMIT'
                 )}
@@ -524,8 +671,36 @@ export function MatchPage() {
         </div>
       )}
 
+      {/* ROUND_REVIEW: Championship Bracket Reveal */}
+      {snapshot.phase === 'ROUND_REVIEW' && isChampionship && champ && (
+        <div className="flex flex-col gap-4">
+          <div className="card p-5 flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <h2
+                className="text-[24px] text-action leading-none"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                BRACKET UPDATE
+              </h2>
+              <p className="text-[14px] text-muted mt-1">
+                Next round starts automatically in a few seconds.
+              </p>
+            </div>
+            <span className="text-[13px] font-bold text-info">
+              {champ.qualifiedCount} Qualified
+            </span>
+          </div>
+          <ChampionshipBracket
+            bracket={champ.bracket}
+            currentRound={snapshot.roundNumber}
+            totalRounds={snapshot.totalRounds}
+            myId={profile?.id}
+          />
+        </div>
+      )}
+
       {/* ROUND_REVIEW */}
-      {snapshot.phase === 'ROUND_REVIEW' && snapshot.lastResult && (
+      {snapshot.phase === 'ROUND_REVIEW' && !isChampionship && snapshot.lastResult && (
         <div className="flex flex-col gap-6">
           <div className="card p-6 flex flex-col gap-4">
             <div className="flex items-baseline justify-between flex-wrap gap-4">
@@ -582,40 +757,63 @@ export function MatchPage() {
         <div className="flex flex-col gap-8">
           {snapshot.phase === 'MATCH_COMPLETE' && <PixelBackdrop />}
           <div className={`card p-8 text-center flex flex-col items-center gap-4 ${snapshot.phase === 'MATCH_COMPLETE' ? 'card-pixel-lg' : ''}`}>
-            <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
-              {GAME_MODE_CONFIG[snapshot.mode ?? 'MIX'].label}
-            </span>
+            <div className="flex items-center gap-2 flex-wrap justify-center">
+              {isChampionship && (
+                <span className="text-[12px] font-bold px-2 py-0.5 border border-action text-action rounded-[2px]">
+                  CHAMPIONSHIP
+                </span>
+              )}
+              <span className="text-[12px] font-bold px-2 py-0.5 border border-info text-info rounded-[2px]">
+                {GAME_MODE_CONFIG[snapshot.mode ?? 'MIX'].label}
+              </span>
+            </div>
             <h2
               className="text-[32px] sm:text-[40px] text-action"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              {snapshot.phase === 'ABANDONED' ? 'MATCH ABANDONED' : 'MATCH COMPLETE'}
+              {snapshot.phase === 'ABANDONED'
+                ? 'MATCH ABANDONED'
+                : isChampionship
+                  ? 'CHAMPIONSHIP COMPLETE'
+                  : 'MATCH COMPLETE'}
             </h2>
 
-            {snapshot.standings && snapshot.standings.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-[700px] mt-4">
-                {snapshot.standings.slice(0, 3).map((s) => (
-                  <div
-                    key={s.id}
-                    className={`card p-4 flex flex-col items-center gap-2 ${
-                      s.position === 1 ? 'border-action' : ''
-                    }`}
-                  >
-                    <div
-                      className="text-[28px] text-action"
-                      style={{ fontFamily: 'var(--font-display)' }}
-                    >
-                      #{s.position}
-                    </div>
-                    <PixelAvatar seed={s.id} size={48} />
-                    <div className="font-bold text-ink">{s.username}</div>
-                    <div className="text-[14px] text-info tabular-nums">{s.score} pts</div>
-                    {s.xpEarned ? (
-                      <div className="text-[14px] text-correct font-bold">+{s.xpEarned} XP</div>
-                    ) : null}
-                  </div>
-                ))}
+            {isChampionship && champ ? (
+              <div className="w-full mt-2">
+                <ChampionshipBracket
+                  bracket={champ.bracket}
+                  currentRound={snapshot.roundNumber}
+                  totalRounds={snapshot.totalRounds}
+                  myId={profile?.id}
+                />
               </div>
+            ) : (
+              snapshot.standings &&
+              snapshot.standings.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-[700px] mt-4">
+                  {snapshot.standings.slice(0, 3).map((s) => (
+                    <div
+                      key={s.id}
+                      className={`card p-4 flex flex-col items-center gap-2 ${
+                        s.position === 1 ? 'border-action' : ''
+                      }`}
+                    >
+                      <div
+                        className="text-[28px] text-action"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
+                        #{s.position}
+                      </div>
+                      <PixelAvatar seed={s.id} size={48} />
+                      <div className="font-bold text-ink">{s.username}</div>
+                      <div className="text-[14px] text-info tabular-nums">{s.score} pts</div>
+                      {s.xpEarned ? (
+                        <div className="text-[14px] text-correct font-bold">+{s.xpEarned} XP</div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-3 mt-4">
@@ -645,24 +843,45 @@ export function MatchPage() {
             </button>
           </div>
 
-          {snapshot.standings && <StandingsTable standings={snapshot.standings} myId={profile?.id} />}
+          {!isChampionship && snapshot.standings && (
+            <StandingsTable standings={snapshot.standings} myId={profile?.id} />
+          )}
         </div>
       )}
 
       {/* Participant status bar */}
       {snapshot.phase === 'ROUND_ACTIVE' && (
         <footer className="card p-3 flex flex-wrap gap-4">
-          {snapshot.participants.map((p) => (
-            <div key={p.id} className="flex items-center gap-2 text-[14px]">
-              <PixelAvatar seed={p.id} size={24} />
-              <span className={p.id === profile?.id ? 'text-info font-bold' : 'text-ink'}>
-                {p.username}
-              </span>
-              <span className={p.status === 'SUBMITTED' ? 'text-info font-bold' : 'text-muted'}>
-                {p.status === 'SUBMITTED' ? 'Submitted' : 'Solving'}
-              </span>
-            </div>
-          ))}
+          {snapshot.participants.map((p) => {
+            const cStatus = p.championshipStatus;
+            const statusText = isChampionship
+              ? cStatus === 'QUALIFIED'
+                ? 'Qualified'
+                : cStatus === 'ELIMINATED'
+                  ? 'Eliminated'
+                  : 'Solving'
+              : p.status === 'SUBMITTED'
+                ? 'Submitted'
+                : 'Solving';
+            const statusCls = isChampionship
+              ? cStatus === 'QUALIFIED'
+                ? 'text-correct font-bold'
+                : cStatus === 'ELIMINATED'
+                  ? 'text-wrong'
+                  : 'text-muted'
+              : p.status === 'SUBMITTED'
+                ? 'text-info font-bold'
+                : 'text-muted';
+            return (
+              <div key={p.id} className="flex items-center gap-2 text-[14px]">
+                <PixelAvatar seed={p.id} size={24} />
+                <span className={p.id === profile?.id ? 'text-info font-bold' : 'text-ink'}>
+                  {p.username}
+                </span>
+                <span className={statusCls}>{statusText}</span>
+              </div>
+            );
+          })}
         </footer>
       )}
     </div>
@@ -674,11 +893,15 @@ function VerdictBanner({
   submitting,
   error,
   isMcq,
+  isChampionship,
+  cooldownLeftSec,
 }: {
   sub: MatchSnapshot['me'];
   submitting: boolean;
   error: string | null;
   isMcq: boolean;
+  isChampionship: boolean;
+  cooldownLeftSec: number;
 }) {
   if (error) return <p className="text-[14px] text-wrong">{error}</p>;
   if (submitting || sub?.verdict === 'PENDING') {
@@ -687,6 +910,16 @@ function VerdictBanner({
   if (!sub) return <p className="text-[14px] text-muted">Ready to submit.</p>;
 
   if (isMcq && sub.verdict !== 'INTERNAL_ERROR') {
+    if (isChampionship) {
+      if (sub.verdict === 'ACCEPTED') {
+        return <p className="text-[16px] font-bold text-correct">✓ Qualified!</p>;
+      }
+      return (
+        <p className="text-[14px] font-bold text-wrong">
+          {cooldownLeftSec > 0 ? `✗ Wrong answer. Cooldown ${cooldownLeftSec}s` : '✗ Wrong answer. Ready to retry'}
+        </p>
+      );
+    }
     return <p className="text-[14px] text-info">Answer locked. Result after the round</p>;
   }
 

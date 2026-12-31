@@ -7,6 +7,7 @@ import {
   CreateRoomSchema,
   ReadyRoomSchema,
   RoomCodeBodySchema,
+  UpdateRoomFormatSchema,
   UpdateRoomModeSchema,
 } from '../_shared/validation.ts';
 
@@ -60,6 +61,7 @@ async function buildRoomSnapshot(supabase: SupabaseClient, roomId: string) {
     hostId: room.host_id,
     visibility: room.visibility,
     maxPlayers: room.max_players,
+    format: room.format ?? 'STANDARD',
     mode: room.mode ?? 'MIX',
     status: effectiveStatus,
     expiresAt: room.expires_at,
@@ -97,9 +99,10 @@ Deno.serve(async (req) => {
       if (!parsed.success) {
         return fail('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid room payload', requestId, 400, req);
       }
-      const { name, maxPlayers } = parsed.data;
+      const { name, maxPlayers, format } = parsed.data;
       const codeEnabled = Deno.env.get('CODE_ROUNDS_ENABLED') !== 'false';
       const mode = codeEnabled ? parsed.data.mode : 'MCQ_ONLY';
+      const effectiveMaxPlayers = format === 'CHAMPIONSHIP' ? 8 : maxPlayers;
       const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
 
       let room = null;
@@ -112,7 +115,8 @@ Deno.serve(async (req) => {
             name,
             host_id: user.id,
             visibility: 'PRIVATE',
-            max_players: maxPlayers,
+            max_players: effectiveMaxPlayers,
+            format,
             mode,
             status: 'WAITING',
             expires_at: expiresAt,
@@ -246,6 +250,39 @@ Deno.serve(async (req) => {
       }
 
       await supabase.from('rooms').update({ mode: nextMode }).eq('id', room.id);
+
+      const snapshot = await buildRoomSnapshot(supabase, room.id);
+      await broadcastEvent(`room:${snapshot.roomCode}`, 'room:state', snapshot);
+      return ok(snapshot, requestId, 200, req);
+    }
+
+    if (req.method === 'POST' && sub === 'format') {
+      const rawBody = await req.json().catch(() => null);
+      const parsed = UpdateRoomFormatSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return fail('VALIDATION_ERROR', 'Invalid format payload', requestId, 400, req);
+      }
+      const { roomCode: code, format } = parsed.data;
+
+      const { data: room } = await supabase
+        .from('rooms')
+        .select('*')
+        .eq('room_code', code)
+        .maybeSingle();
+
+      if (!room) return fail('NOT_FOUND', 'Room not found', requestId, 404, req);
+      if (room.host_id !== user.id) {
+        return fail('FORBIDDEN', 'Only the host can change the tournament format', requestId, 403, req);
+      }
+      if (room.status !== 'WAITING') {
+        return fail('CONFLICT', 'Cannot change format while match is in progress', requestId, 409, req);
+      }
+
+      const updateFields: Record<string, unknown> = { format };
+      if (format === 'CHAMPIONSHIP') {
+        updateFields.max_players = 8;
+      }
+      await supabase.from('rooms').update(updateFields).eq('id', room.id);
 
       const snapshot = await buildRoomSnapshot(supabase, room.id);
       await broadcastEvent(`room:${snapshot.roomCode}`, 'room:state', snapshot);
